@@ -9,15 +9,19 @@
 #define BAT_CUTOFF_READS 3     // lecturas seguidas por debajo (ademas del tiempo, ver BatMonitor)
 #define BAT_HW_CUTOFF_MV 3100  // respaldo en el PMU (AXP2101, de 2600 a 3300 en pasos de 100)
 
-// curva de descarga tipica de una celda LiPo, (mV, %) de mayor a menor
+// Utladingskurve for en LiPo-celle under klokkas typiske last (~100 mA, skjerm på),
+// (mV, %) fra høy til lav. Des. 2026: 4,15 V ≈ 100 %, 3,90 V ≈ 66 %, 3,75 V ≈ 36 %,
+// 3,50 V ≈ 5 %, 3,30 V = 0 %. Den gamle kurven var hvilespenning uten last og
+// viste altfor lite midt på (3,75 V = 25 %).
 struct BatPoint { int16_t mv; uint8_t pct; };
 static const BatPoint BAT_CURVE[] = {
-  { 4200, 100 }, { 4150, 95 }, { 4110, 90 }, { 4080, 85 }, { 4020, 80 }, { 3980, 75 }, { 3950, 70 },
-  { 3910, 65 }, { 3870, 60 }, { 3850, 55 }, { 3840, 50 }, { 3820, 45 }, { 3800, 40 }, { 3790, 35 },
-  { 3770, 30 }, { 3750, 25 }, { 3730, 20 }, { 3710, 15 }, { 3690, 10 }, { 3610, 5 }, { BAT_CUTOFF_MV, 0 },
+  { 4150, 100 }, { 4100, 93 }, { 4050, 86 }, { 4000, 79 }, { 3950, 72 }, { 3900, 66 },
+  { 3860, 58 }, { 3830, 51 }, { 3800, 45 }, { 3775, 40 }, { 3750, 36 }, { 3720, 30 },
+  { 3690, 24 }, { 3650, 17 }, { 3600, 11 }, { 3550, 7 }, { 3500, 5 }, { 3400, 2 },
+  { BAT_CUTOFF_MV, 0 },
 };
 
-// interpolacion lineal entre puntos; 100 por encima de 4,2 V y 0 en el apagado
+// interpolacion lineal entre puntos; 100 por encima de 4,15 V y 0 en el apagado
 inline int batPercentFromMv(int mv) {
   const int n = sizeof(BAT_CURVE) / sizeof(BAT_CURVE[0]);
   if (mv >= BAT_CURVE[0].mv) return 100;
@@ -94,3 +98,68 @@ inline uint32_t batGaugeKey(int pct, bool charging) {
   uint32_t p = pct < 0 ? 0u : (uint32_t)(pct > 100 ? 100 : pct) + 1u;
   return (p << 1) | (charging ? 1u : 0u);
 }
+
+// Shown battery percentage for every power state (discharging, USB, charging). The
+// voltage is smoothed with an EMA that is never reset by a short USB/charge flicker;
+// the shown value only moves once the smoothed value is BAT_GAUGE_HYST points away,
+// on battery it only goes down, and on USB/charging it climbs at most one point per
+// BAT_GAUGE_RISE_MS. Pure logic, tested in test/test_batcurve.cpp.
+#define BAT_GAUGE_HYST 3
+#define BAT_GAUGE_RISE_MS 45000UL
+// Des. 2026 (Anders: «batteri% dropper veldig når jeg kobler ut laderen»):
+// Under aktiv lading ligger terminalspenningen I_lading * R_indre over cellens
+// egentlige spenning. Den ble lest gjennom utladingskurven -> for høy % på lader og
+// et stup når laderen ble tatt ut. Nå:
+//  - aktiv lading: trekk fra BAT_CHARGE_COMP_MV (CC-fasen); i CV-fasen nær 4,2 V faller
+//    strømmen, så kompensasjonen avtar mot BAT_CHARGE_COMP_CV_MV ved 4,20 V
+//  - under lading vises maks 99 %; 100 % først når PMU-en sier ferdig (USB inne, ikke lading)
+//  - nedover går visningen maks 1 % per BAT_GAUGE_FALL_MS (ingen stup ved utplugging
+//    eller korte spenningsdipp), unntatt ved virkelig lav spenning (< BAT_GAUGE_LOW_MV)
+#define BAT_CHARGE_COMP_MV 160
+#define BAT_CHARGE_COMP_CV_MV 60
+#define BAT_GAUGE_FALL_MS 25000UL
+#define BAT_GAUGE_LOW_MV 3400
+
+inline int batChargeCompMv(int mv) {
+  if (mv <= 4100) return BAT_CHARGE_COMP_MV;
+  if (mv >= 4200) return BAT_CHARGE_COMP_CV_MV;
+  return BAT_CHARGE_COMP_MV - (mv - 4100) * (BAT_CHARGE_COMP_MV - BAT_CHARGE_COMP_CV_MV) / 100;
+}
+
+struct BatGauge {
+  int32_t smoothMv16 = 0;  // smoothed (compensated) voltage x16 (sub-mV precision for the EMA)
+  int shown = -1;          // percentage on screen (-1 = no reading yet)
+  uint32_t lastRise = 0, lastFall = 0;
+
+  void reset() { smoothMv16 = 0; shown = -1; lastRise = 0; lastFall = 0; }
+  int smoothMv() const { return (int)(smoothMv16 / 16); }
+  // mv: measured cell voltage; external: USB present or charging; charging: the PMU
+  // reports active charging (CC/CV). USB in and not charging = charge done.
+  int sample(int mv, bool external, uint32_t now, bool charging = false) {
+    if (mv <= 0) return shown;
+    int eff = charging ? mv - batChargeCompMv(mv) : mv;  // ekte cellespenning under lading
+    int32_t m16 = (int32_t)eff * 16;
+    smoothMv16 = smoothMv16 ? smoothMv16 + (m16 - smoothMv16) / 8 : m16;
+    int c = batPercentFromMv(smoothMv());
+    if (charging && c > 99) c = 99;  // 100 % først når ladingen er ferdig
+    if (shown < 0) { shown = c; lastRise = lastFall = now; return shown; }
+    bool reallyLow = !external && smoothMv() < BAT_GAUGE_LOW_MV;
+    if (reallyLow && c < shown) {
+      shown = c;  // virkelig lavt: vis det med en gang (0 = cutoff)
+    } else if (c <= shown - BAT_GAUGE_HYST) {
+      if (now - lastFall >= BAT_GAUGE_FALL_MS) { shown--; lastFall = now; }  // mykt nedover
+    } else if (external && c >= shown + BAT_GAUGE_HYST && now - lastRise >= BAT_GAUGE_RISE_MS) {
+      shown++;
+      lastRise = now;
+    } else if (external && !charging && c == 100 && shown >= 97 && now - lastRise >= BAT_GAUGE_RISE_MS) {
+      shown++;  // ferdigladet: kryp de siste prosentene opp til 100
+      if (shown > 100) shown = 100;
+      lastRise = now;
+    }
+    if (charging && shown > 99) shown = 99;
+    if (!external) lastRise = now;  // after plugging in, wait a full step before rising
+    if (c > shown - BAT_GAUGE_HYST) lastFall = now;  // a fall step only after a sustained gap
+    return shown;
+  }
+};
+

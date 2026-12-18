@@ -15,6 +15,11 @@ static void applyZone(const char *tz) {
   tzset();
 }
 
+// Des. 2026: klokkene er til Norge, så standard tidssone er Europe/Oslo.
+// Bygg med -DTAMAPOKE_TZ='""' for den gamle oppførselen (UTC uten sone).
+#ifndef TAMAPOKE_TZ
+#define TAMAPOKE_TZ "CET-1CEST,M3.5.0,M10.5.0/3"
+#endif
 static const char *buildZone() {
 #ifdef TAMAPOKE_TZ
   return TAMAPOKE_TZ;

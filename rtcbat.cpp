@@ -45,6 +45,41 @@ uint32_t rtcCompileFloorEpoch() {
   return cached;
 }
 
+// Siste søndag i måneden kl. 01:00 UTC (EUs sommertidsregel).
+static uint32_t euSwitchUtc(int y, int mon) {
+  uint32_t last = clockCivilEpoch(y, mon, 31, 1, 0, 0);
+  int wd = (int)((last / 86400 + 4) % 7);  // 1970-01-01 var torsdag (4); 0 = søndag
+  return last - (uint32_t)wd * 86400u;
+}
+
+// Byggetidspunktet som ekte UTC. __DATE__/__TIME__ er byggemaskinens lokaltid,
+// som for disse klokkene er norsk tid (Europe/Oslo: CET/CEST). TAMAPOKE_BUILD_UTC_OFFSET_MIN
+// kan overstyre (minutter øst for UTC) hvis man bygger i en annen sone.
+// TAMAPOKE_FLASH_LAG_S legger på typisk tid fra kompilering til første boot.
+#ifndef TAMAPOKE_FLASH_LAG_S
+#define TAMAPOKE_FLASH_LAG_S 60
+#endif
+uint32_t rtcBuildEpoch() {
+  static uint32_t cached = 0;
+  if (cached) return cached;
+  const char *months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mon[4] = {0};
+  int d = 0, y = 0, H = 0, M = 0, S = 0;
+  if (sscanf(__DATE__, "%3s %d %d", mon, &d, &y) != 3) return 0;
+  sscanf(__TIME__, "%d:%d:%d", &H, &M, &S);
+  const char *p = strstr(months, mon);
+  int mon1 = p ? (int)(p - months) / 3 + 1 : 1;
+  uint32_t civil = clockCivilEpoch(y, mon1, d, H, M, S);
+#ifdef TAMAPOKE_BUILD_UTC_OFFSET_MIN
+  uint32_t utc = civil - (int32_t)(TAMAPOKE_BUILD_UTC_OFFSET_MIN) * 60;
+#else
+  uint32_t utc = civil - 3600;  // CET
+  if (utc >= euSwitchUtc(y, 3) && utc < euSwitchUtc(y, 10)) utc = civil - 7200;  // CEST
+#endif
+  cached = utc + TAMAPOKE_FLASH_LAG_S;
+  return cached;
+}
+
 bool rtcEpochIsPlausible(uint32_t e) {
   return clockEpochInWindow(e, rtcCompileFloorEpoch());
 }
@@ -137,7 +172,8 @@ static uint32_t powerCacheT = 0;
 static int cachedPct = -1;
 static bool cachedCharging = false, cachedUsb = true;
 
-static BatMonitor mon;
+static BatMonitor mon;      // low-battery shutdown logic (discharging only)
+static BatGauge gauge;      // shown percentage, all states, never reset by USB flicker
 static bool monDischarging = false;
 static uint32_t pollMs = 2000;
 void batSetPollMs(uint32_t ms) { pollMs = ms; }
@@ -150,17 +186,30 @@ static void refreshPower() {
   bool conn = pmu.isBatteryConnect();
   cachedCharging = pmu.isCharging();
   cachedUsb = pmu.isVbusIn();
-  // En descarga el porcentaje sale de la curva de una celda LiPo (batcurve.h); con USB o cargando
-  // la tension sube por la carga y no vale, y se usa la del PMU.
-  bool discharging = conn && !cachedUsb && !cachedCharging;
+  // The AXP2101 percent register (0xA4) is an uncalibrated fuel gauge. On this
+  // board it sits at 1 while USB is plugged in, and seeding the discharge
+  // ratchet from that value locked the icon at 1% even after the cell voltage
+  // recovered. Percent always comes from the cell voltage (batcurve.h). 0% is
+  // only the real cutoff. While charging the terminal voltage reads a bit high;
+  // that is still the measured voltage, not a second gauge.
+  int mv = conn ? (int)pmu.getBattVoltage() : 0;
+  bool discharging = conn && mv > 0 && !cachedUsb && !cachedCharging;
   if (discharging != monDischarging) {
     mon.reset();
-    mon.seed(cachedPct);  // al desenchufar el porcentaje no sube (la tension sigue inflada por la carga)
+    if (discharging) mon.seed(batPercentFromMv(mv));
     monDischarging = discharging;
   }
-  if (discharging) cachedPct = mon.sample((int)pmu.getBattVoltage(), now);
-  else cachedPct = conn ? pmu.getBatteryPercent() : -1;
-  if (cachedPct < 0 && conn) cachedPct = pmu.getBatteryPercent();  // sin lectura de tension
+  // mon only drives the safe shutdown now; resetting it on USB/charge changes is right
+  // there. The shown percentage comes from gauge (EMA + hysteresis + slow rise while
+  // charging), which is not reset on those changes: the old raw value on USB and the
+  // reset on every state change made the icon jump on the steep middle of the curve.
+  if (discharging) mon.sample(mv, now);
+  if (!conn || mv <= 0) {
+    if (!conn) gauge.reset();
+    cachedPct = -1;
+  } else {
+    cachedPct = gauge.sample(mv, cachedUsb || cachedCharging, now, cachedCharging);
+  }
 }
 
 int batPercent() { refreshPower(); return cachedPct; }
@@ -190,7 +239,9 @@ void pwrSetup() {
   if (!pmuOk) return;
   pmu.setPowerKeyPressOffTime(XPOWERS_POWEROFF_4S);
   pmu.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
-  pmu.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ);
+  // Negative Edge: fires immediately on PWR press-down (no wait for release).
+  // Short/Long press IRQs stay disabled so release never double-toggles; 4 s hardware off stays intact.
+  pmu.enableIRQ(XPOWERS_AXP2101_PKEY_NEGATIVE_IRQ);
   pmu.clearIrqStatus();
 #endif
 }
@@ -204,10 +255,12 @@ bool pwrShortPressed() {
   // fallida (-1) como 0xFF, que parece una pulsacion corta de PWR y encendia o
   // apagaba la pantalla sola (lo encontro Mu-Muu, #47).
   int st = pmu.readRegister(XPOWERS_AXP2101_INTSTS2);
-  if (st < 0) return false;
-  bool hit = st & (XPOWERS_AXP2101_PKEY_SHORT_IRQ >> 8);
-  if (hit) pmu.clearIrqStatus();
-  return hit;
+  if (st < 0 || st == 0xFF) return false;  // failed read / bus garbage
+  const uint8_t mask = (uint8_t)(XPOWERS_AXP2101_PKEY_NEGATIVE_IRQ >> 8);
+  uint8_t bits = (uint8_t)st & mask;
+  // write-1-to-clear only the key bits we consumed (not every IRQ flag)
+  if (bits) pmu.writeRegister(XPOWERS_AXP2101_INTSTS2, bits);
+  return bits != 0;
 #endif
 }
 #elif defined(BOARD_SPOTPEAR_BALL128)

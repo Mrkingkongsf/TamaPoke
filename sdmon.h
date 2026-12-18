@@ -12,7 +12,7 @@ struct SdMon {
   uint16_t pal[256];
   uint8_t *data = nullptr;  // frames * w * h indices (0xFF = transparente)
 
-  bool load(uint8_t dexNum, bool shiny = false);
+  bool load(int16_t dexNum, bool shiny = false);
   void unload();
 };
 
@@ -38,7 +38,7 @@ struct PmdMon {
   uint8_t *blob = nullptr;
   PmdAct acts[PMD_NACTS];
 
-  bool load(uint8_t dexNum, bool shiny = false);
+  bool load(int16_t dexNum, bool shiny = false);
   void unload();
   bool has(uint8_t a) const { return loaded && a < PMD_NACTS && acts[a].frames > 0; }
 };
@@ -57,5 +57,7 @@ extern SdThumbs thumbs;
 
 bool sdBegin();                 // monta la SD (SDMMC 1-bit o SPI segun placa) o LittleFS en flash (1.75C), true si hay almacen
 bool sdSerialCommand(const String &line);  // PUT/LS por USB; true si la maneja
+bool sdReadFile(const char *path, uint8_t **out, uint32_t *size, uint32_t maxSize);
+bool sdWriteFile(const char *path, const uint8_t *data, uint32_t size);
 extern bool sdReady;
 extern bool sdDirty;  // true tras recibir archivos: recargar sprite

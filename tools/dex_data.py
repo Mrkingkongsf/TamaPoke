@@ -7,9 +7,9 @@ Cada entrada: (num, slug, nombre_pantalla, tipo, evoluciona_a, nivel)
   acentuados (CP437), pero NO las mayusculas acentuadas salvo la E, y los
   nombres se pintan en mayusculas, asi que aqui van sin tilde
 - tipo: clave de TYPE_ACCENTS (color del nombre en la UI)
-- evoluciona_a: numero de dex (0 = forma final); niveles gen 1 reales,
-  piedras ~30 y por intercambio ~40 convertidos a nivel. Eevee (133) se
-  ramifica en el codigo del juego (134/135/136 al azar).
+- evoluciona_a: numero de dex (0 = forma final)
+- nivel: umbral Gen 1 real si el metodo es EVO_LEVEL; 0 si piedra o intercambio
+  (ver EVO_INFO). Eevee (133) se ramifica con piedras en el juego.
 """
 
 TYPE_ACCENTS = {
@@ -27,6 +27,9 @@ TYPE_ACCENTS = {
     'roca':      '#93803d',
     'fantasma':  '#6a5a9e',
     'dragon':    '#5a52c4',
+    'volador':   '#6a8ac4',
+    'acero':     '#8a8a9a',
+    'siniestro': '#5a4a3a',
 }
 
 # num, slug, display, tipo, evolucionaA, nivel
@@ -55,26 +58,26 @@ DEX = [
     (22, 'fearow', 'FEAROW', 'normal', 0, 0),
     (23, 'ekans', 'EKANS', 'veneno', 24, 22),
     (24, 'arbok', 'ARBOK', 'veneno', 0, 0),
-    (25, 'pikachu', 'PIKACHU', 'electrico', 26, 30),
+    (25, 'pikachu', 'PIKACHU', 'electrico', 26, 0),
     (26, 'raichu', 'RAICHU', 'electrico', 0, 0),
     (27, 'sandshrew', 'SANDSHREW', 'tierra', 28, 22),
     (28, 'sandslash', 'SANDSLASH', 'tierra', 0, 0),
     (29, 'nidoranf', 'NIDORAN H', 'veneno', 30, 16),
-    (30, 'nidorina', 'NIDORINA', 'veneno', 31, 30),
+    (30, 'nidorina', 'NIDORINA', 'veneno', 31, 0),
     (31, 'nidoqueen', 'NIDOQUEEN', 'veneno', 0, 0),
     (32, 'nidoranm', 'NIDORAN M', 'veneno', 33, 16),
-    (33, 'nidorino', 'NIDORINO', 'veneno', 34, 30),
+    (33, 'nidorino', 'NIDORINO', 'veneno', 34, 0),
     (34, 'nidoking', 'NIDOKING', 'veneno', 0, 0),
-    (35, 'clefairy', 'CLEFAIRY', 'normal', 36, 30),
+    (35, 'clefairy', 'CLEFAIRY', 'normal', 36, 0),
     (36, 'clefable', 'CLEFABLE', 'normal', 0, 0),
-    (37, 'vulpix', 'VULPIX', 'fuego', 38, 30),
+    (37, 'vulpix', 'VULPIX', 'fuego', 38, 0),
     (38, 'ninetales', 'NINETALES', 'fuego', 0, 0),
-    (39, 'jigglypuff', 'JIGGLYPUFF', 'normal', 40, 30),
+    (39, 'jigglypuff', 'JIGGLYPUFF', 'normal', 40, 0),
     (40, 'wigglytuff', 'WIGGLYTUFF', 'normal', 0, 0),
     (41, 'zubat', 'ZUBAT', 'veneno', 42, 22),
     (42, 'golbat', 'GOLBAT', 'veneno', 0, 0),
     (43, 'oddish', 'ODDISH', 'planta', 44, 21),
-    (44, 'gloom', 'GLOOM', 'planta', 45, 36),
+    (44, 'gloom', 'GLOOM', 'planta', 45, 0),
     (45, 'vileplume', 'VILEPLUME', 'planta', 0, 0),
     (46, 'paras', 'PARAS', 'bicho', 47, 24),
     (47, 'parasect', 'PARASECT', 'bicho', 0, 0),
@@ -88,24 +91,24 @@ DEX = [
     (55, 'golduck', 'GOLDUCK', 'agua', 0, 0),
     (56, 'mankey', 'MANKEY', 'lucha', 57, 28),
     (57, 'primeape', 'PRIMEAPE', 'lucha', 0, 0),
-    (58, 'growlithe', 'GROWLITHE', 'fuego', 59, 30),
+    (58, 'growlithe', 'GROWLITHE', 'fuego', 59, 0),
     (59, 'arcanine', 'ARCANINE', 'fuego', 0, 0),
     (60, 'poliwag', 'POLIWAG', 'agua', 61, 25),
-    (61, 'poliwhirl', 'POLIWHIRL', 'agua', 62, 36),
+    (61, 'poliwhirl', 'POLIWHIRL', 'agua', 62, 0),
     (62, 'poliwrath', 'POLIWRATH', 'agua', 0, 0),
     (63, 'abra', 'ABRA', 'psiquico', 64, 16),
-    (64, 'kadabra', 'KADABRA', 'psiquico', 65, 40),
+    (64, 'kadabra', 'KADABRA', 'psiquico', 65, 0),
     (65, 'alakazam', 'ALAKAZAM', 'psiquico', 0, 0),
     (66, 'machop', 'MACHOP', 'lucha', 67, 28),
-    (67, 'machoke', 'MACHOKE', 'lucha', 68, 40),
+    (67, 'machoke', 'MACHOKE', 'lucha', 68, 0),
     (68, 'machamp', 'MACHAMP', 'lucha', 0, 0),
     (69, 'bellsprout', 'BELLSPROUT', 'planta', 70, 21),
-    (70, 'weepinbell', 'WEEPINBELL', 'planta', 71, 36),
+    (70, 'weepinbell', 'WEEPINBELL', 'planta', 71, 0),
     (71, 'victreebel', 'VICTREEBEL', 'planta', 0, 0),
     (72, 'tentacool', 'TENTACOOL', 'agua', 73, 30),
     (73, 'tentacruel', 'TENTACRUEL', 'agua', 0, 0),
     (74, 'geodude', 'GEODUDE', 'roca', 75, 25),
-    (75, 'graveler', 'GRAVELER', 'roca', 76, 40),
+    (75, 'graveler', 'GRAVELER', 'roca', 76, 0),
     (76, 'golem', 'GOLEM', 'roca', 0, 0),
     (77, 'ponyta', 'PONYTA', 'fuego', 78, 40),
     (78, 'rapidash', 'RAPIDASH', 'fuego', 0, 0),
@@ -120,10 +123,10 @@ DEX = [
     (87, 'dewgong', 'DEWGONG', 'agua', 0, 0),
     (88, 'grimer', 'GRIMER', 'veneno', 89, 38),
     (89, 'muk', 'MUK', 'veneno', 0, 0),
-    (90, 'shellder', 'SHELLDER', 'agua', 91, 30),
+    (90, 'shellder', 'SHELLDER', 'agua', 91, 0),
     (91, 'cloyster', 'CLOYSTER', 'agua', 0, 0),
     (92, 'gastly', 'GASTLY', 'fantasma', 93, 25),
-    (93, 'haunter', 'HAUNTER', 'fantasma', 94, 40),
+    (93, 'haunter', 'HAUNTER', 'fantasma', 94, 0),
     (94, 'gengar', 'GENGAR', 'fantasma', 0, 0),
     (95, 'onix', 'ONIX', 'roca', 0, 0),
     (96, 'drowzee', 'DROWZEE', 'psiquico', 97, 26),
@@ -132,7 +135,7 @@ DEX = [
     (99, 'kingler', 'KINGLER', 'agua', 0, 0),
     (100, 'voltorb', 'VOLTORB', 'electrico', 101, 30),
     (101, 'electrode', 'ELECTRODE', 'electrico', 0, 0),
-    (102, 'exeggcute', 'EXEGGCUTE', 'planta', 103, 30),
+    (102, 'exeggcute', 'EXEGGCUTE', 'planta', 103, 0),
     (103, 'exeggutor', 'EXEGGUTOR', 'planta', 0, 0),
     (104, 'cubone', 'CUBONE', 'tierra', 105, 28),
     (105, 'marowak', 'MAROWAK', 'tierra', 0, 0),
@@ -150,7 +153,7 @@ DEX = [
     (117, 'seadra', 'SEADRA', 'agua', 0, 0),
     (118, 'goldeen', 'GOLDEEN', 'agua', 119, 33),
     (119, 'seaking', 'SEAKING', 'agua', 0, 0),
-    (120, 'staryu', 'STARYU', 'agua', 121, 30),
+    (120, 'staryu', 'STARYU', 'agua', 121, 0),
     (121, 'starmie', 'STARMIE', 'agua', 0, 0),
     (122, 'mrmime', 'MR. MIME', 'psiquico', 0, 0),
     (123, 'scyther', 'SCYTHER', 'bicho', 0, 0),
@@ -163,7 +166,7 @@ DEX = [
     (130, 'gyarados', 'GYARADOS', 'agua', 0, 0),
     (131, 'lapras', 'LAPRAS', 'agua', 0, 0),
     (132, 'ditto', 'DITTO', 'normal', 0, 0),
-    (133, 'eevee', 'EEVEE', 'normal', 134, 30),  # rama al azar en el juego
+    (133, 'eevee', 'EEVEE', 'normal', 134, 0),  # piedras: 134/135/136
     (134, 'vaporeon', 'VAPOREON', 'agua', 0, 0),
     (135, 'jolteon', 'JOLTEON', 'electrico', 0, 0),
     (136, 'flareon', 'FLAREON', 'fuego', 0, 0),
@@ -193,3 +196,68 @@ RARE = {58, 77, 83, 88, 95, 106, 107, 108, 111, 113, 114, 115, 122, 123,
 LEGENDARY = {144, 145, 146, 150, 151}
 
 SLUGS = {n: s for n, s, *_ in DEX}
+
+# Metodos de evolucion FireRed / Gen 1.
+EVO_NONE, EVO_LEVEL, EVO_STONE, EVO_TRADE = 0, 1, 2, 3
+STONE_NONE, STONE_MOON, STONE_FIRE, STONE_WATER, STONE_THUNDER, STONE_LEAF = 0, 1, 2, 3, 4, 5
+
+# dex -> (metodo, piedra). Si no esta: EVO_LEVEL si evolves_to, si no EVO_NONE.
+EVO_INFO = {
+    25: (EVO_STONE, STONE_THUNDER),
+    30: (EVO_STONE, STONE_MOON),
+    33: (EVO_STONE, STONE_MOON),
+    35: (EVO_STONE, STONE_MOON),
+    37: (EVO_STONE, STONE_FIRE),
+    39: (EVO_STONE, STONE_MOON),
+    44: (EVO_STONE, STONE_LEAF),
+    58: (EVO_STONE, STONE_FIRE),
+    61: (EVO_STONE, STONE_WATER),
+    64: (EVO_TRADE, STONE_NONE),
+    67: (EVO_TRADE, STONE_NONE),
+    70: (EVO_STONE, STONE_LEAF),
+    75: (EVO_TRADE, STONE_NONE),
+    90: (EVO_STONE, STONE_WATER),
+    93: (EVO_TRADE, STONE_NONE),
+    102: (EVO_STONE, STONE_LEAF),
+    120: (EVO_STONE, STONE_WATER),
+    133: (EVO_STONE, STONE_NONE),  # Eevee: agua / rayo / fuego segun piedra
+}
+
+# Segundo tipo Gen 1 (volador incluido). Clave = dex.
+TYPE2 = {
+    1: 'veneno', 2: 'veneno', 3: 'veneno',
+    6: 'volador',
+    12: 'volador',
+    13: 'veneno', 14: 'veneno', 15: 'veneno',
+    16: 'volador', 17: 'volador', 18: 'volador',
+    21: 'volador', 22: 'volador',
+    31: 'tierra', 34: 'tierra',
+    41: 'volador', 42: 'volador',
+    43: 'veneno', 44: 'veneno', 45: 'veneno',
+    46: 'planta', 47: 'planta',
+    48: 'veneno', 49: 'veneno',
+    62: 'lucha',
+    69: 'veneno', 70: 'veneno', 71: 'veneno',
+    72: 'veneno', 73: 'veneno',
+    74: 'tierra', 75: 'tierra', 76: 'tierra',
+    79: 'psiquico', 80: 'psiquico',
+    81: 'acero', 82: 'acero',  # FireRed: Electric/Steel
+    83: 'volador',
+    84: 'volador', 85: 'volador',
+    86: 'hielo', 87: 'hielo',
+    91: 'hielo',
+    92: 'veneno', 93: 'veneno', 94: 'veneno',
+    95: 'tierra',
+    102: 'psiquico', 103: 'psiquico',
+    111: 'roca', 112: 'roca',
+    121: 'psiquico',
+    123: 'volador',
+    124: 'psiquico',
+    130: 'volador',
+    131: 'hielo',
+    138: 'agua', 139: 'agua', 140: 'agua', 141: 'agua',
+    142: 'volador',
+    144: 'volador', 145: 'volador', 146: 'volador',
+    149: 'volador',
+}
+TYPE2 = {k: v for k, v in TYPE2.items() if v}

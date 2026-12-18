@@ -39,9 +39,10 @@ test. See **Roadmap**.
 A quick reference to how the game really works (values straight from the code).
 
 ### Time & leveling
-- **1 real minute = 1 in-game minute.** Your Pokémon gains **+1 level every hour**
-  of real time. Leveling is purely time-based — caring well doesn't speed it up,
-  but neglect *delays evolution*.
+- **1 real minute = 1 in-game minute.** Every hour your Pokémon earns EXP based on
+  how content it was during that hour (the average of FOOD, JOY, ENE and HYG,
+  sampled every minute): an average of **80+ gives the full 48 EXP**, lower gives
+  proportionally less, and 0 gives none. Neglect also *delays evolution*.
 - It keeps **aging while powered off** (the RTC runs), catching up to **2 weeks** max.
 
 ### The four stats (0–100)
@@ -469,7 +470,12 @@ runaway-ready state) · `WIPE` (factory reset → new game) · `BEEP` (audio tes
 `TIME <epoch>` / `RTCSET <epoch>` · `TZ <posix>` / `TZ?` / `TZCLR` (timezone) · `WIFISSID` / `WIFIPASS` / `WIFISYNC` / `WIFI?` / `WIFICLR` (NTP) · `BTPAIR` / `BTSYNC` / `BT?` / `BTCLR` / `BTHEAP [n]` (phone time over Bluetooth; see [`TIMESYNC.md`](TIMESYNC.md)) · `HEALTH` (uptime + heap for the soak test) ·
 `LS` / `PUT` (SD files).
 
-To test fast: lower `PET_TICK_MS`, `MINUTES_PER_LEVEL` and `FAREWELL_AGE_MIN` in `pet.h`.
+To test fast: lower `PET_TICK_MS` and `FAREWELL_AGE_MIN` in `pet.h`. Levels come
+from battle EXP (`n³` Medium Fast), not play time.
+
+**Fights (v1.25+):** swipe to the pet card, page 4 (progress), tap **FIGHT** — or
+send `FIGHT` on the serial console. Wild / CPU / PvP (ESP-NOW) share the same
+Yellow battle rules.
 
 ## Roadmap
 

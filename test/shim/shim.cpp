@@ -58,6 +58,7 @@ void MockSerial::begin(unsigned long) {}
 static bool gAudioOn = true;
 void audioBegin() {}
 void sfxPlay(uint8_t) {}
+void cryPlay(uint16_t) {}
 void audioSetEnabled(bool on) { gAudioOn = on; }
 bool audioEnabled() { return gAudioOn; }
 

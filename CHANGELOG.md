@@ -8,6 +8,13 @@ Updating from the [web installer](https://socquique.github.io/TamaPoke/web/)
 
 ## [Unreleased]
 
+### Added
+
+- **Pokemon Yellow-style battles**: one damage resolver for wild, CPU trainer, and
+  ESP-NOW PvP (Gen 1 type chart, combined Special stat, crit from base Speed,
+  Medium Fast EXP from wins). Open **Fight** from the stats card (page 4) or
+  serial `FIGHT`. v1.25 firmware tag.
+
 ### Fixed
 
 - **Each Bluetooth session left some free heap unreturned until the next reboot**

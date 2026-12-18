@@ -507,6 +507,25 @@ static const char* const SPR_ICON_BERRY_G[16] = {  // 16x16
   "................",
 };
 
+static const char* const SPR_ICON_VS[16] = {  // 16x16
+  "................",
+  "................",
+  "................",
+  "kkkkkkkk.kkkkkk.",
+  "krrkkrrkkkbBBbkk",
+  "krrkkrrkkbbkkBBk",
+  "kRrkkrrkkBbkkkkk",
+  "kkrrkrrkkkBBBbkk",
+  ".kRrkRRkkkkkkbbk",
+  ".kkrrkkkkBbkkbBk",
+  "..kRRk..kkBBBBkk",
+  "..kkkk...kkkkkk.",
+  "................",
+  "................",
+  "................",
+  "................",
+};
+
 static const char* const SPR_ICON_CANDY[16] = {  // 16x16
   "................",
   "................",

@@ -11,6 +11,7 @@ void rtcSetEpoch(uint32_t e);
 // minus two days so a TZ skew cannot reject a valid stamp. An epoch at or
 // above this is "real" (the 2026-01-01 boot seed is below it).
 uint32_t rtcCompileFloorEpoch();
+uint32_t rtcBuildEpoch();          // byggetidspunkt (norsk tid) som UTC-epoch; 0 hvis ukjent
 bool rtcEpochIsPlausible(uint32_t e);
 // Civil date-time as UTC Unix seconds (Howard Hinnant days_from_civil).
 uint32_t rtcCivilToEpoch(int year, int mon, int day, int hour, int min, int sec);
@@ -30,4 +31,4 @@ bool usbPresentNow();             // sin cache (una lectura I2C): para decidir s
 // boton PWR del AXP2101: pulsacion larga 4s = apagado fisico (RTC sigue vivo);
 // la pulsacion corta la captura el firmware (pantalla on/off)
 void pwrSetup();
-bool pwrShortPressed();  // sondear en el loop (1.75C: siempre false, triple press en screenlock.h)
+bool pwrShortPressed();  // any PEK press (short or long < 4 s); sondear en el loop (1.75C: siempre false, triple press en screenlock.h)

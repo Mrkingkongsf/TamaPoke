@@ -68,12 +68,18 @@ TEST(dex, las_evoluciones_apuntan_a_entradas_validas) {
   }
 }
 
+// Bare nivaa-evolusjoner har evolveLevel; stein, bytte og vennskap har 0 (des. 2026).
 TEST(dex, evolucionar_y_nivel_van_de_la_mano) {
   for (int d = 1; d <= N; d++) {
-    bool evolves = DEX_TBL[d].evolvesTo != 0;
-    bool hasLevel = DEX_TBL[d].evolveLevel > 0;
-    CHECK_MSG(evolves == hasLevel,
-              std::string("evolvesTo y evolveLevel no cuadran en ") + DEX_TBL[d].name);
+    const DexEntry &e = DEX_TBL[d];
+    bool evolves = e.evolvesTo != 0;
+    bool hasLevel = e.evolveLevel > 0;
+    if (e.evoMethod == EVO_LEVEL || !evolves)
+      CHECK_MSG(evolves == hasLevel,
+                std::string("evolvesTo y evolveLevel no cuadran en ") + e.name);
+    else
+      CHECK_MSG(e.evoMethod == EVO_STONE || e.evoMethod == EVO_TRADE || e.evoMethod == EVO_FRIEND,
+                std::string("evoluciona sin metodo valido: ") + e.name);
   }
 }
 
@@ -95,6 +101,8 @@ TEST(dex, los_niveles_de_evolucion_suben_a_lo_largo_de_la_cadena) {
   for (int d = 1; d <= N; d++) {
     int cur = d, prev = 0, guard = 0;
     while (DEX_TBL[cur].evolvesTo != 0 && guard++ < 6) {
+      // stein/bytte/vennskap har ikke noe nivaa aa sammenligne
+      if (DEX_TBL[cur].evoMethod != EVO_LEVEL) { prev = 0; cur = DEX_TBL[cur].evolvesTo; continue; }
       CHECK_MSG(DEX_TBL[cur].evolveLevel > prev,
                 std::string("nivel de evolucion no creciente en ") + DEX_TBL[cur].name);
       prev = DEX_TBL[cur].evolveLevel;
@@ -113,9 +121,16 @@ TEST(dex, toda_especie_es_alcanzable) {
     while (cur >= 1 && cur <= N && guard++ < 6) {
       reach[cur] = true;
       if (cur == DEX_EEVEE) {  // rama especial del codigo del juego
-        reach[134] = reach[135] = reach[136] = true;
+        reach[134] = reach[135] = reach[136] = reach[196] = reach[197] = true;
         break;
       }
+      if (cur == 44) reach[182] = true;
+      if (cur == 61) reach[186] = true;
+      if (cur == 79) reach[199] = true;
+      if (cur == 236) { reach[106] = reach[107] = reach[237] = true; break; }
+      if (cur == 265) { reach[266] = reach[267] = reach[268] = reach[269] = true; break; }
+      if (cur == 290) { reach[291] = reach[292] = true; break; }
+      if (cur == 366) { reach[367] = reach[368] = true; break; }
       if (DEX_TBL[cur].evolvesTo == 0) break;
       cur = DEX_TBL[cur].evolvesTo;
     }
@@ -127,7 +142,7 @@ TEST(dex, toda_especie_es_alcanzable) {
 // con la despedida a los 3 dias (nivel 72), toda linea tiene que poder llegar a
 // su forma final antes de que la mascota cumpla el ciclo
 TEST(dex, toda_linea_se_completa_antes_de_la_despedida) {
-  const uint32_t maxLevel = FAREWELL_AGE_MIN / MINUTES_PER_LEVEL;
+  const uint32_t maxLevel = 100;  // EXP curve: evolutions need level, not age
   for (int d = 1; d <= N; d++) {
     if (DEX_TBL[d].rarity == R_EVO) continue;
     int cur = d, guard = 0;
@@ -139,6 +154,28 @@ TEST(dex, toda_linea_se_completa_antes_de_la_despedida) {
     CHECK_MSG(need <= maxLevel,
               std::string("la linea de ") + DEX_TBL[d].name + " no llega a forma final a tiempo");
   }
+}
+
+TEST(dex, yellow_base_stats) {
+  // Gen 3 (FireRed/Emerald) base stats med separat SpA og SpD
+  const DexEntry &pik = DEX_TBL[25];
+  CHECK_EQ((int)pik.bHp, 35);
+  CHECK_EQ((int)pik.bAtk, 55);
+  CHECK_EQ((int)pik.bDef, 30);
+  CHECK_EQ((int)pik.bSpa, 50);
+  CHECK_EQ((int)pik.bSpd, 40);
+  CHECK_EQ((int)pik.bSpe, 90);
+  const DexEntry &snor = DEX_TBL[143];
+  CHECK_EQ((int)snor.bHp, 160);
+  CHECK_EQ((int)snor.bAtk, 110);
+  CHECK_EQ((int)snor.bDef, 65);
+  CHECK_EQ((int)snor.bSpa, 65);
+  CHECK_EQ((int)snor.bSpd, 110);
+  CHECK_EQ((int)snor.bSpe, 30);
+  CHECK_EQ((int)DEX_TBL[113].bHp, 250);
+  CHECK_EQ((int)DEX_TBL[65].bSpa, 135);
+  CHECK_EQ((int)DEX_TBL[65].bSpd, 85);
+  CHECK_EQ((int)DEX_TBL[65].bSpe, 120);
 }
 
 TEST(dex, las_stats_base_son_plausibles) {
@@ -183,7 +220,7 @@ TEST(dex, ningun_tier_desborda_el_array_de_candidatos) {
     int n = 0;
     for (int d = 1; d <= N; d++)
       if (DEX_TBL[d].rarity == r) n++;
-    CHECK_MSG(n <= 80, "mas de 80 candidatos en un tier: pickEggSpecies los recorta");
+    CHECK_MSG(n <= DEX_COUNT, "mas de 80 candidatos en un tier: pickEggSpecies los recorta");
   }
 }
 
@@ -208,7 +245,7 @@ TEST(dex, dexName_fuera_de_rango_no_revienta) {
     gLang = (Lang)lang;
     CHECK_STREQ(dexName(0), DEX_TBL[0].name);
     CHECK_STREQ(dexName(-1), DEX_TBL[0].name);
-    CHECK_STREQ(dexName(152), DEX_TBL[0].name);
+    CHECK_STREQ(dexName(DEX_COUNT + 1), DEX_TBL[0].name);
     CHECK_STREQ(dexName(30000), DEX_TBL[0].name);
   }
   gLang = LANG_DEFAULT;

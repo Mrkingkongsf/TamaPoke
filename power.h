@@ -12,6 +12,7 @@
 #define POWER_CALM_MS 60000UL   // pasado este tiempo, se dibuja algo menos
 #define POWER_DIM1_MS 90000UL   // pantalla atenuada
 #define POWER_DIM2_MS 300000UL  // pantalla casi apagada
+#define POWER_SLEEP_DIM_MS 60000UL  // con el bicho dormido, la pantalla entra en dvale al minuto
 
 enum DimStage : uint8_t { DIM_AWAKE = 0, DIM_LOW = 1, DIM_OFF = 2 };
 
@@ -24,6 +25,8 @@ struct PowerCtx {
   bool charging;
   int batPct;         // 0-100, -1 si no hay bateria
   uint8_t userDim;    // nivel de brillo elegido en ajustes: 0 = alto (el de siempre), 1 = medio, 2 = bajo
+  uint8_t standbyDim; // 0 = sin cambio; 1 medio, 2 bajo. Solo DIM_LOW y DIM_OFF
+  uint32_t offAfterMs; // 0 = POWER_DIM2_MS. Apagado real, el mismo que PWR
 };
 
 // niveles de brillo de ajustes (#34): porcentaje que se aplica a todos los brillos de abajo
@@ -38,7 +41,8 @@ inline uint32_t idleSince(uint32_t now, uint32_t last) {
   return d < 0 && d > -1000 ? 0 : now - last;  // solo un adelanto de unos ms cuenta como "ahora"; 25 dias sin tocar siguen siendo 25 dias
 }
 
-inline uint8_t dimStageFor(uint32_t idleMs) {
+inline uint8_t dimStageFor(uint32_t idleMs, bool sleeping = false) {
+  if (sleeping && idleMs > POWER_SLEEP_DIM_MS) return DIM_OFF;
   return idleMs > POWER_DIM2_MS ? DIM_OFF : idleMs > POWER_DIM1_MS ? DIM_LOW : DIM_AWAKE;
 }
 
@@ -68,6 +72,10 @@ inline uint8_t brightnessBase(const PowerCtx &c, uint8_t stage, bool sleeping) {
     t = (uint8_t)((uint16_t)t * userBrightPct(c.userDim) / 100);
     if (t < 2) t = 2;
   }
+  if (stage != DIM_AWAKE && c.standbyDim) {
+    t = (uint8_t)((uint16_t)t * userBrightPct(c.standbyDim) / 100);
+    if (t < 2) t = 2;
+  }
   return t;
 }
 
@@ -75,7 +83,7 @@ inline uint8_t brightnessBase(const PowerCtx &c, uint8_t stage, bool sleeping) {
 // atenuada, y con tope en el brillo despierto de ese mismo nivel de ajustes y bateria
 inline uint8_t brightnessForFloor(const PowerCtx &c, uint8_t floor) {
   if (c.screenOff) return 0;
-  uint8_t stage = dimStageFor(c.idleMs);
+  uint8_t stage = dimStageFor(c.idleMs, c.sleeping);
   uint8_t t = brightnessBase(c, stage, c.sleeping);
   if (floor > 0 && (c.sleeping || stage != DIM_AWAKE)) {
     uint8_t awake = brightnessBase(c, DIM_AWAKE, false);
@@ -92,7 +100,7 @@ inline uint32_t frameIntervalMs(const PowerCtx &c) {
   if (c.screenOff) return 0;
   if (c.gameOpen) return 85;  // el juego manda: su fisica esta afinada a este periodo
   uint32_t ms;
-  uint8_t stage = dimStageFor(c.idleMs);
+  uint8_t stage = dimStageFor(c.idleMs, c.sleeping);
   if (stage == DIM_OFF) ms = 1000;
   else if (c.sleeping && c.idleMs > POWER_CALM_MS) ms = 500;  // dormido y sin tocar: casi nada se mueve
   else if (stage == DIM_LOW) ms = 250;
@@ -104,7 +112,7 @@ inline uint32_t frameIntervalMs(const PowerCtx &c) {
 // el amplificador del altavoz consume en reposo: solo se tiene encendido mientras
 // alguien puede estar jugando
 inline bool amplifierWanted(const PowerCtx &c) {
-  return !c.screenOff && !c.sleeping && dimStageFor(c.idleMs) == DIM_AWAKE;
+  return !c.screenOff && !c.sleeping && dimStageFor(c.idleMs, c.sleeping) == DIM_AWAKE;
 }
 
 // pausa del bucle principal en un pase que no dibuja
@@ -113,11 +121,11 @@ inline uint32_t idleDelayMs(const PowerCtx &c) { return c.screenOff ? 20 : 1; }
 // con la pantalla apagada, o casi apagada (5 min sin tocar), y sin USB se duerme la CPU (light
 // sleep) entre frames y sondeos; con USB no: se perderia el puerto serie de la tarjeta SD
 inline bool lightSleepAllowed(const PowerCtx &c) {
-  return !c.usb && (c.screenOff || dimStageFor(c.idleMs) == DIM_OFF);
+  return !c.usb && (c.screenOff || dimStageFor(c.idleMs, c.sleeping) == DIM_OFF);
 }
 #define POWER_SLEEP_MS 200  // duracion de cada sueno; el toque despierta antes
 
 // cada cuanto se lee la bateria por I2C
 inline uint32_t powerCacheMs(const PowerCtx &c) {
-  return (c.screenOff || dimStageFor(c.idleMs) == DIM_OFF) ? 10000 : 2000;
+  return (c.screenOff || dimStageFor(c.idleMs, c.sleeping) == DIM_OFF) ? 10000 : 2000;
 }

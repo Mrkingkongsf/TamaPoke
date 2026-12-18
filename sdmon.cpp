@@ -20,15 +20,16 @@ bool sdReady = false;
 bool sdDirty = false;
 SdThumbs thumbs;
 
-bool PmdMon::load(uint8_t dexNum, bool shiny) {
+bool PmdMon::load(int16_t dexNum, bool shiny) {
+  if (dexNum < 1 || dexNum > 999) return false;
   unload();
   if (!sdReady) return false;
 
   char path[28];
-  snprintf(path, sizeof(path), "/mons/p%s%03u.bin", shiny ? "s" : "", dexNum);
+  snprintf(path, sizeof(path), "/mons/p%s%03u.bin", shiny ? "s" : "", (unsigned)dexNum);
   File f = SpriteFS.open(path, FILE_READ);
   if (!f && shiny) {  // sin shiny PMD: usa el normal
-    snprintf(path, sizeof(path), "/mons/p%03u.bin", dexNum);
+    snprintf(path, sizeof(path), "/mons/p%03u.bin", (unsigned)dexNum);
     f = SpriteFS.open(path, FILE_READ);
   }
   if (!f) return false;
@@ -158,7 +159,16 @@ const uint8_t *SdThumbs::get(int16_t dex) const {
 
 #if SD_CAN_FORMAT
 static bool sdMount() {
-  sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, false /* no formatear */);
+  // Un solo intento falla a veces con 0x107 (la tarjeta no contesta a OCR justo
+  // al arrancar). Sin reintento el juego cree que no hay SD y desaparecen los sprites.
+  sdReady = false;
+  for (int attempt = 0; attempt < 4 && !sdReady; attempt++) {
+    if (attempt) {
+      SD_MMC.end();
+      delay(200);
+    }
+    sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, false /* no formatear */);
+  }
   if (sdReady) {
     Serial.printf("SD montada: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
     SD_MMC.mkdir("/mons");
@@ -241,15 +251,16 @@ bool sdBegin() {
 #endif
 }
 
-bool SdMon::load(uint8_t dexNum, bool shiny) {
+bool SdMon::load(int16_t dexNum, bool shiny) {
+  if (dexNum < 1 || dexNum > 999) return false;
   unload();
   if (!sdReady) return false;
 
   char path[24];
-  snprintf(path, sizeof(path), "/mons/%s%03u.bin", shiny ? "s" : "", dexNum);
+  snprintf(path, sizeof(path), "/mons/%s%03u.bin", shiny ? "s" : "", (unsigned)dexNum);
   File f = SpriteFS.open(path, FILE_READ);
   if (!f && shiny) {  // sin variante shiny: usa la normal
-    snprintf(path, sizeof(path), "/mons/%03u.bin", dexNum);
+    snprintf(path, sizeof(path), "/mons/%03u.bin", (unsigned)dexNum);
     f = SpriteFS.open(path, FILE_READ);
   }
   if (!f) {
@@ -322,6 +333,37 @@ void SdMon::unload() {
 // Usar con tools/send_sd.py
 // ---------------------------------------------------------------------------
 
+bool sdReadFile(const char *path, uint8_t **out, uint32_t *size, uint32_t maxSize) {
+  *out = nullptr;
+  *size = 0;
+  if (!sdReady || !path) return false;
+  File f = SpriteFS.open(path, FILE_READ);
+  if (!f) return false;
+  uint32_t n = f.size();
+  if (n == 0 || n > maxSize) { f.close(); return false; }
+  uint8_t *b = (uint8_t *)ps_malloc(n);
+  if (!b || f.read(b, n) != n) {
+    if (b) free(b);
+    f.close();
+    return false;
+  }
+  f.close();
+  *out = b;
+  *size = n;
+  return true;
+}
+
+bool sdWriteFile(const char *path, const uint8_t *data, uint32_t size) {
+  if (!sdReady || !path || !data || size == 0) return false;
+  if (SpriteFS.exists(path)) SpriteFS.remove(path);
+  File f = SpriteFS.open(path, FILE_WRITE);
+  if (!f) return false;
+  bool ok = f.write(data, size) == size;
+  f.close();
+  if (!ok) SpriteFS.remove(path);
+  return ok;
+}
+
 bool sdSerialCommand(const String &line) {
   if (line.startsWith("PUT ")) {
     int sp = line.lastIndexOf(' ');
@@ -336,7 +378,8 @@ bool sdSerialCommand(const String &line) {
     // sanear, asi que un PUT manipulado podria escribir en cualquier sitio de la
     // tarjeta. Los dos clientes reales (tools/send_sd.py y web/index.html) ya
     // mandan nombres con el prefijo mons/.
-    if (!path.startsWith("/mons/") || path.indexOf("..") >= 0) {
+    bool gbRom = (path == "/yellow.gb" || path == "/pokemon.gb" || path == "/yellow.gbc");
+    if ((!path.startsWith("/mons/") && !gbRom) || path.indexOf("..") >= 0) {
       Serial.println("ERR");
       return true;
     }
@@ -366,7 +409,7 @@ bool sdSerialCommand(const String &line) {
       Serial.println("#");  // ack: listo para el siguiente bloque
     }
     f.close();
-    Serial.setTimeout(1000);
+    Serial.setTimeout(20);
     // a medias no sirve: el sprite cortado se quedaba en la tarjeta hasta reintentarlo
     if (remaining != 0) SpriteFS.remove(path);
     sdDirty = (remaining == 0);

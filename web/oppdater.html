@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TamaPoke · Oppdater</title>
+<!-- Kopier Arduino-byggets programfil (TamaPoke.ino.bin, den som skrives til 0x10000)
+     til web/firmware/app.bin. Ikke bruk den sammenslåtte web/firmware/tamapoke.bin
+     på adresse 0: den overskriver NVS. Denne siden skriver bare app.bin til 0x10000
+     og boot_app0.bin til 0xE000, uten erase_all, så kjæledyret i NVS blir liggende. -->
+<style>
+  :root { --bg:#f2efe1; --ink:#2a2a36; --accent:#4f93c4; --bad:#e8503a; --track:#d8d2bd; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg);
+         color:var(--ink); line-height:1.6; }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 2rem; margin: 0 0 .25rem; }
+  .sub { color:#6b6b76; margin: 0 0 1.5rem; }
+  .step { background:#fff; border:1px solid var(--track); border-radius:14px; padding:1.25rem 1.5rem; margin: 1rem 0; }
+  button { font: inherit; font-weight:500; padding:.6rem 1.2rem; border-radius:10px; border:1px solid var(--ink);
+           background:#fff; cursor:pointer; }
+  button:hover { background:var(--bg); }
+  esp-web-install-button { display:inline-block; }
+  .note { font-size:.9rem; color:#6b6b76; }
+  .unsupported { display:none; color:var(--bad); font-weight:500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>TamaPoke</h1>
+  <p class="sub">Oppdater klokka over USB. Kjæledyret blir liggende.</p>
+  <p class="unsupported" id="unsupported">Bruk Chrome eller Edge på en datamaskin.</p>
+  <div class="step">
+    <p>Koble til klokka med USB. Trykk Oppdater og velg porten.</p>
+    <esp-web-install-button manifest="update.json">
+      <button slot="activate">Oppdater</button>
+      <span slot="unsupported">Bruk Chrome eller Edge.</span>
+      <span slot="not-allowed">Siden må åpnes via https eller localhost.</span>
+    </esp-web-install-button>
+    <p class="note">Minnet med kjæledyret slettes ikke.</p>
+  </div>
+</div>
+<script type="module" crossorigin="anonymous"
+        integrity="sha384-9XfyvAabgkISlB/Xb3OpshGKpZx0TOt5Mmu78SeiNU3so/p4o2s9m66vy6Utdnom"
+        src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js"></script>
+<script>
+if (!('serial' in navigator)) document.getElementById('unsupported').style.display = 'block';
+</script>
+</body>
+</html>

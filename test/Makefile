@@ -3,19 +3,21 @@
 #   make FILTER=evolve  -> solo los tests cuyo nombre contenga "evolve"
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
-            -fno-omit-frame-pointer
+            -fno-omit-frame-pointer -DTAMAPOKE_TEST -DSIMULATOR
 LDFLAGS  ?=
 SRC_DIR  := ..
 BUILD    := build
 BIN      := $(BUILD)/tamapoke_tests
 
-SOURCES := main.cpp shim/shim.cpp test_pet.cpp test_dex.cpp test_i18n.cpp test_blit.cpp test_batcurve.cpp test_power.cpp test_bootbutton.cpp test_screenlock.cpp test_trainingtouch.cpp test_halfscale.cpp test_clockzone.cpp test_btpolicy.cpp test_btheap.cpp \
-           $(SRC_DIR)/pet.cpp $(SRC_DIR)/i18n.cpp $(SRC_DIR)/screenlock.cpp $(SRC_DIR)/trainingtouch.cpp $(SRC_DIR)/clockzone.cpp
+SOURCES := main.cpp shim/shim.cpp test_pet.cpp test_dex.cpp test_i18n.cpp test_battle.cpp \
+           test_party.cpp test_trade.cpp test_features.cpp test_night.cpp test_batcurve.cpp test_items.cpp test_eggs_biomes.cpp test_pokeballs.cpp \
+           $(SRC_DIR)/pet.cpp ../clockzone.cpp $(SRC_DIR)/i18n.cpp $(SRC_DIR)/battle.cpp \
+           $(SRC_DIR)/battle_link.cpp $(SRC_DIR)/trade_proto.cpp
 
 .PHONY: all run clean asan
 all: run
 
-$(BIN): $(SOURCES) framework.h $(SRC_DIR)/bootbutton.h $(SRC_DIR)/screenlock.h $(SRC_DIR)/trainingtouch.h $(SRC_DIR)/halfscale.h $(SRC_DIR)/clockzone.h $(SRC_DIR)/btpolicy.h $(SRC_DIR)/btheap.h shim/Arduino.h shim/Preferences.h
+$(BIN): $(SOURCES) framework.h shim/Arduino.h shim/Preferences.h
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -I shim -o $@ $(SOURCES) $(LDFLAGS)
 

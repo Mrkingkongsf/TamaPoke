@@ -4,9 +4,10 @@
 TEST(batcurve, extremos) {
   CHECK_EQ(batPercentFromMv(4300), 100);
   CHECK_EQ(batPercentFromMv(4200), 100);
+  CHECK_EQ(batPercentFromMv(4150), 100);
   CHECK_EQ(batPercentFromMv(BAT_CUTOFF_MV), 0);
   CHECK_EQ(batPercentFromMv(3000), 0);
-  CHECK_EQ(batPercentFromMv(3840), 50);
+  CHECK_EQ(batPercentFromMv(3830), 51);
 }
 
 TEST(batcurve, es_monotona_y_cubre_todo_el_rango) {
@@ -17,7 +18,7 @@ TEST(batcurve, es_monotona_y_cubre_todo_el_rango) {
     CHECK(p >= 0 && p <= 100);
     prev = p;
   }
-  CHECK_EQ(batPercentFromMv(3660), 8);  // entre (3610, 5) y (3690, 10)
+  CHECK_EQ(batPercentFromMv(3670), 20);  // mellom (3650, 17) og (3690, 24)
 }
 
 // lecturas cada 2 s desde t0 con la misma tension; devuelve si hay que apagar al final
@@ -73,7 +74,7 @@ TEST(batcurve, el_porcentaje_solo_baja_en_descarga) {
 
 TEST(batcurve, sin_semilla_arranca_en_la_curva) {
   BatMonitor m;
-  CHECK_EQ(m.sample(3840, 1000), 50);
+  CHECK_EQ(m.sample(3830, 1000), 51);
   m.reset();
   CHECK_EQ(m.pct, -1);
 }
@@ -111,4 +112,103 @@ TEST(batcurve, clave_del_indicador_cambia_con_porcentaje_y_carga) {
   // every shown percentage (with and without charging) has its own key
   for (int a = 0; a <= 100; a++)
     for (int b = a + 1; b <= 100; b++) CHECK(batGaugeKey(a, false) != batGaugeKey(b, false));
+}
+
+
+TEST(batcurve, indicador_no_baila_con_ruido_ni_con_parpadeo_usb) {
+  BatGauge g;
+  uint32_t t = 1000;
+  CHECK_EQ(g.sample(3840, false, t), 53);
+  // +-40 mV of load noise on the steep part of the curve does not move it
+  for (int i = 0; i < 200; i++) {
+    t += 2000;
+    int p = g.sample(i % 2 ? 3880 : 3800, false, t);
+    CHECK(p >= 50 && p <= 53);
+  }
+  // a short USB flicker does not reset the filter or make it jump
+  t += 2000;
+  int before = g.shown;
+  CHECK_EQ(g.sample(3845, true, t), before);
+  t += 2000;
+  CHECK_EQ(g.sample(3840, false, t), before);
+}
+
+TEST(batcurve, indicador_sube_despacio_cargando_y_baja_en_descarga) {
+  BatGauge g;
+  uint32_t t = 1000;
+  g.sample(3800, false, t);  // 40 %
+  int start = g.shown;
+  // charger on: terminal voltage jumps, but the shown value climbs one point per step
+  for (int i = 0; i < 30; i++) { t += 2000; g.sample(4000, true, t); }
+  CHECK(g.shown <= start + 2);
+  for (int i = 0; i < 200; i++) { t += 2000; g.sample(4000, true, t); }
+  CHECK(g.shown > start + 5);
+  CHECK(g.shown <= 78);
+  // on battery it never goes up
+  int top = g.shown;
+  for (int i = 0; i < 50; i++) { t += 2000; CHECK(g.sample(4150, false, t) <= top); }
+  for (int i = 0; i < 1000; i++) { t += 2000; g.sample(3700, false, t); }
+  CHECK(g.shown <= 28);
+  for (int i = 0; i < 100; i++) { t += 2000; g.sample(3200, false, t); }
+  CHECK_EQ(g.shown, 0);
+}
+
+
+// ---- des. 2026: lading, utplugging uten stup, ny kurve ----
+TEST(batcurve, kurve_stemmer_med_lipo_under_last) {
+  CHECK_EQ(batPercentFromMv(4150), 100);
+  int a = batPercentFromMv(3900); CHECK(a >= 65 && a <= 70);
+  int b = batPercentFromMv(3750); CHECK(b >= 35 && b <= 40);
+  CHECK_EQ(batPercentFromMv(3500), 5);
+  CHECK_EQ(batPercentFromMv(3300), 0);
+}
+
+TEST(batcurve, ladespenning_kompenseres_under_aktiv_lading) {
+  CHECK_EQ(batChargeCompMv(3900), BAT_CHARGE_COMP_MV);
+  CHECK_EQ(batChargeCompMv(4200), BAT_CHARGE_COMP_CV_MV);
+  BatGauge g;
+  // 4,01 V på klemmene mens den lader ~ 3,85 V i cellen: ikke 80 %, men ~56 %
+  int p = g.sample(4010, true, 1000, true);
+  CHECK(p >= 52 && p <= 60);
+  // uten lading (bare USB, ferdig) brukes spenningen som den er
+  BatGauge h;
+  CHECK(h.sample(4010, true, 1000, false) >= 79);
+}
+
+TEST(batcurve, under_lading_maks_99_og_100_naar_ferdig) {
+  BatGauge g;
+  uint32_t t = 1000;
+  for (int i = 0; i < 2000; i++) { t += 2000; g.sample(4200, true, t, true); }
+  CHECK(g.shown <= 99);
+  // PMU: ferdigladet (USB inne, ikke lading), cellen hviler på ~4,19 V
+  for (int i = 0; i < 200; i++) { t += 2000; g.sample(4190, true, t, false); }
+  CHECK_EQ(g.shown, 100);
+}
+
+TEST(batcurve, utplugging_gir_ikke_stup) {
+  BatGauge g;
+  uint32_t t = 1000;
+  // lang lading i CC-fasen: klemmespenning 4,05 V
+  for (int i = 0; i < 600; i++) { t += 2000; g.sample(4050, true, t, true); }
+  int before = g.shown;
+  CHECK(before >= 60 && before <= 70);
+  // laderen ut: cellen viser ~3,90 V, med skjerm/WiFi-dipp ned til 3,82 V
+  for (int i = 0; i < 15; i++) {  // 30 s
+    t += 2000;
+    int p = g.sample(i % 5 == 0 ? 3820 : 3900, false, t);
+    CHECK(p >= before - 2);
+  }
+  // også om spenningen virkelig er lavere, går det mykt: maks 1 % per 25 s
+  int start = g.shown;
+  for (int i = 0; i < 30; i++) { t += 2000; g.sample(3750, false, t); }  // 60 s
+  CHECK(g.shown >= start - 3);
+  CHECK(g.shown < start + 1);
+}
+
+TEST(batcurve, virkelig_lav_spenning_vises_straks) {
+  BatGauge g;
+  uint32_t t = 1000;
+  g.sample(3700, false, t);
+  for (int i = 0; i < 40; i++) { t += 2000; g.sample(3350, false, t); }
+  CHECK(g.shown <= 2);
 }

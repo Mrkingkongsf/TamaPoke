@@ -14,6 +14,8 @@ enum Sfx : uint8_t {
   SFX_DENY,     // accion no permitida
   SFX_BYE,      // despedida
   SFX_LEVEL,    // sube de nivel
+  SFX_FIGHT,    // combate
+  SFX_WIN,      // victoria
   SFX_COUNT
 };
 
@@ -30,3 +32,4 @@ inline int16_t sfxAmp(uint8_t level) { return level == 1 ? 2000 : level >= 2 ? 7
 void audioSetSleeping(bool sleeping);  // dormida: amplificador apagado
 bool audioBusy();                      // un efecto pedido en reposo aun puede estar sonando: no dormir la CPU
 void audioSetIdle(bool idle);          // sin uso reciente: amplificador apagado (un efecto lo enciende 4 s)
+void cryPlay(uint16_t speciesId);      // battle/hatch cry (no-op without SD pack)

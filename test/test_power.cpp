@@ -28,6 +28,19 @@ TEST(power, los_escalones_de_atenuacion_son_los_de_siempre) {
   CHECK_EQ((int)dimStageFor(300001), (int)DIM_OFF);
 }
 
+TEST(power, dormido_la_pantalla_entra_en_dvale_al_minuto) {
+  PowerCtx c = ctx(60000);
+  c.sleeping = true;
+  CHECK_EQ((int)dimStageFor(c.idleMs, true), (int)DIM_AWAKE);
+  CHECK_EQ((int)brightnessFor(c), 25);
+  c.idleMs = 60001;
+  CHECK_EQ((int)dimStageFor(c.idleMs, true), (int)DIM_OFF);
+  CHECK_EQ((int)brightnessFor(c), 8);
+  CHECK_EQ((int)frameIntervalMs(c), 1000);
+  c.sleeping = false;
+  CHECK_EQ((int)dimStageFor(c.idleMs), (int)DIM_AWAKE);
+}
+
 TEST(power, el_brillo_no_cambia_con_bateria_normal) {
   PowerCtx c = ctx(0);
   CHECK_EQ((int)brightnessFor(c), 145);       // bateria
@@ -36,7 +49,7 @@ TEST(power, el_brillo_no_cambia_con_bateria_normal) {
   c = ctx(100000);
   CHECK_EQ((int)brightnessFor(c), 60);        // atenuada
   c.sleeping = true;
-  CHECK_EQ((int)brightnessFor(c), 10);
+  CHECK_EQ((int)brightnessFor(c), 8);         // dormido: dvale al minuto, no el escalon de 90 s
   c = ctx(400000);
   CHECK_EQ((int)brightnessFor(c), 8);
   c = ctx(0);
@@ -91,7 +104,7 @@ TEST(power, dormido_y_con_poca_bateria_se_dibuja_menos) {
   c.sleeping = true;
   CHECK_EQ((int)frameIntervalMs(c), 100);              // dormido pero usandolo: fluido
   c.idleMs = 70000;
-  CHECK_EQ((int)frameIntervalMs(c), 500);              // dormido y sin tocar: casi nada se mueve
+  CHECK_EQ((int)frameIntervalMs(c), 1000);             // dormido mas de un minuto: la pantalla esta en dvale
   c = ctx(0);
   c.batPct = 15;
   CHECK_EQ((int)frameIntervalMs(c), 200);
@@ -223,7 +236,8 @@ TEST(power, el_suelo_solo_rige_dormido_o_atenuado_y_con_tope_en_el_nivel_despier
 // referencia: la logica anterior al suelo, escrita aparte, para que Waveshare (suelo 0) no cambie
 static uint8_t brightnessReference(const PowerCtx &c) {
   if (c.screenOff) return 0;
-  uint8_t stage = c.idleMs > POWER_DIM2_MS ? DIM_OFF : c.idleMs > POWER_DIM1_MS ? DIM_LOW : DIM_AWAKE;
+  uint8_t stage = (c.sleeping && c.idleMs > POWER_SLEEP_DIM_MS) ? DIM_OFF
+    : c.idleMs > POWER_DIM2_MS ? DIM_OFF : c.idleMs > POWER_DIM1_MS ? DIM_LOW : DIM_AWAKE;
   uint8_t t = c.sleeping ? 25 : (c.usb ? 180 : 145);
   if (stage == DIM_LOW) t = c.sleeping ? 10 : 60;
   else if (stage == DIM_OFF) t = 8;

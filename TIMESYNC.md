@@ -1,3 +1,15 @@
+# Norsk tid som standard (des. 2026)
+
+- Standard tidssone er nå Europe/Oslo (CET-1CEST,M3.5.0,M10.5.0/3) for visning,
+  døgnrytme (søvn 23:00-07:59) og NTP/BLE. En sone lagret med TZ-kommandoen i NVS vinner.
+- Første boot / ny firmware: er RTC-en ugyldig eller ELDRE enn byggetidspunktet, settes den
+  automatisk til byggetiden (__DATE__/__TIME__ tolket som norsk tid, + 60 s for flashing).
+  En gyldig, nyere RTC røres aldri. Korrigeringen teller ikke som tid som har gått (ingen forfall).
+- Nøyaktig synk rett etter flashing: python3 tools/sync_time.py (sender TIME <epoch> over
+  USB-serial og viser svaret). Manuelt: Settings -> CLOCK.
+- Wi-Fi NTP (WIFISSID/WIFIPASS/WIFISYNC) og BLE-tid fra telefon virker som før.
+
+
 # Network time, Bluetooth time and timezone (optional)
 
 Everything here is **opt-in**. With no Wi-Fi details, no paired phone and no
