@@ -22,6 +22,10 @@ static void makePet(Pet &p, int16_t dex) {
   p.eggTap();
   p.eggTap();
   p.eggTap();  // 3 toques = eclosion inmediata
+  // noytralt vaer som varer, saa forfallstestene ikke paavirkes av et tilfeldig regnvaer
+  p.weather = W_CLEAR;
+  p.weatherBiome = p.wildBiome % 6;
+  p.weatherMins = 60000;
 }
 
 static void setLevel(Pet &p, uint16_t lv) {

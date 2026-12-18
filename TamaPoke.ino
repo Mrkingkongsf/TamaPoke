@@ -1205,6 +1205,19 @@ void handleSerial() {
   } else if (line == "FIGHT") {
     battleOpenMenu();
     Serial.println("OK");
+  } else if (line == "WX" || line.startsWith("WX ")) {
+    // WX = vis vaeret; WX n = sett vaer n (0 opphold .. 8 sno) i 2 timer, for testing
+    if (line.length() > 3) {
+      int w = line.substring(3).toInt();
+      if (w >= 0 && w < W_COUNT) {
+        pet.weather = (uint8_t)w;
+        pet.weatherBiome = pet.wildBiome % 6;
+        pet.weatherMins = WEATHER_MIN_MINUTES;
+        pet.markSave();
+      }
+    }
+    Serial.printf("weather=%u %s (now %s) biome=%u left=%umin mood=%d\n", pet.weather, weatherName(pet.weather),
+                  weatherName(pet.weatherNow()), pet.weatherBiome, pet.weatherMins, pet.weatherMood());
   } else if (line.startsWith("TIME ")) {
     uint32_t e = (uint32_t)line.substring(5).toInt();
     rtcSetEpoch(e);
@@ -1902,7 +1915,79 @@ void drawClouds(uint32_t now, uint16_t col) {
   }
 }
 
-void drawScene(uint8_t biome, uint32_t now, bool night) {
+// vaer over scenen (weather.h): tegnes etter bakken; skyer og dempet himmel styres i drawScene
+static uint16_t weatherGrey(uint8_t wx) {
+  switch (wx) {
+    case W_CLOUDY: return 7;
+    case W_RAIN:   return 9;
+    case W_STORM:  return 12;
+    case W_FOG:    return 9;
+    case W_SNOW:   return 7;
+    default:       return 0;
+  }
+}
+
+static void drawWeatherFx(uint8_t wx, uint32_t now, bool night) {
+  if (wx == W_RAIN || wx == W_STORM) {
+    uint16_t c = night ? C565(0x7a, 0x8c, 0xaa) : C565(0x5e, 0x82, 0xb4);
+    int n = wx == W_STORM ? 52 : 38;
+    for (int i = 0; i < n; i++) {
+      int x = (int)((i * 53 + now / 6) % (LCD_WIDTH + 40)) - 20;
+      int y = (int)((i * 97 + now / 3) % LCD_HEIGHT);
+      gfx->drawLine(x, y, x - 5, y + 16, c);
+      gfx->drawLine(x + 1, y, x - 4, y + 16, c);
+    }
+  } else if (wx == W_SNOW) {
+    uint16_t flake = night ? C565(0xc8, 0xd8, 0xea) : UI_WHITE;
+    uint16_t rim = night ? C565(0x6a, 0x7c, 0x96) : C565(0xa8, 0xc4, 0xe0);  // synlig mot hvit sno
+    for (int f = 0; f < 34; f++) {
+      int sway = (int)((now / 300 + f * 7) % 9) - 4;
+      int fx = (int)((f * 47 + now / 40) % LCD_WIDTH) + sway;
+      int fy = (int)((f * 70 + now / 16) % LCD_HEIGHT);
+      int sz = (f % 3) ? 4 : 6;
+      gfx->fillRect(fx - 1, fy - 1, sz + 2, sz + 2, rim);
+      gfx->fillRect(fx, fy, sz, sz, flake);
+    }
+  } else if (wx == W_FOG) {
+    uint16_t c = night ? C565(0x4a, 0x52, 0x66) : C565(0xe4, 0xe8, 0xec);
+    for (int b = 0; b < 7; b++) {
+      int y = HORIZON - 70 + b * 18;
+      int off = (int)((now / (60 + b * 9)) % 120);
+      for (int x = -120 + off; x < LCD_WIDTH; x += 120)
+        gfx->fillRoundRect(x, y, 84, 5, 2, c);
+    }
+  } else if (wx == W_WIND) {
+    uint16_t c = night ? C565(0x8a, 0x96, 0xae) : UI_WHITE;
+    for (int i = 0; i < 9; i++) {
+      int y = 50 + (i * 41) % (LCD_HEIGHT - 120);
+      int x = (int)((now / 2 + i * 131) % (LCD_WIDTH + 160)) - 80;
+      gfx->fillRect(x, y, 46 + (i % 3) * 14, 2, c);
+    }
+    for (int i = 0; i < 4; i++) {  // blader i vinden
+      int x = (int)((now / 3 + i * 157) % (LCD_WIDTH + 40)) - 20;
+      int y = HORIZON - 40 + (int)((i * 23 + now / 90) % 60);
+      gfx->fillRect(x, y, 6, 4, C565(0x7c, 0xb0, 0x4a));
+    }
+  }
+}
+
+// lyn ved storm: kort hvitt glimt + gren, omtrent hvert 7. sekund
+static void drawLightning(uint32_t now) {
+  uint32_t ph = now % 7000;
+  if (ph > 160) return;
+  int bx = 120 + (int)((now / 7000) * 97 % 220);
+  int y = 24, x = bx;
+  uint16_t c = C565(0xff, 0xf6, 0xb0);
+  for (int seg = 0; seg < 5; seg++) {
+    int nx = x + ((seg % 2) ? 14 : -12), ny = y + 26;
+    gfx->drawLine(x, y, nx, ny, c);
+    gfx->drawLine(x + 1, y, nx + 1, ny, c);
+    gfx->drawLine(x + 2, y, nx + 2, ny, c);
+    x = nx; y = ny;
+  }
+}
+
+void drawScene(uint8_t biome, uint32_t now, bool night, uint8_t wx) {
   if (biome > 5) biome = 0;
   int h = sceneHour();
   uint16_t top, bot;
@@ -1911,16 +1996,46 @@ void drawScene(uint8_t biome, uint32_t now, bool night) {
   else if (h < 18)      { top = C565(0x8f, 0xc8, 0xea); bot = C565(0xdc, 0xee, 0xe6); }  // dia
   else                  { top = C565(0xc7, 0x5a, 0x4a); bot = C565(0xf0, 0xae, 0x64); }  // atardecer
   bot = lerp565(bot, BIOME_SKY[biome], night ? 4 : 9, 16);
+  // daarlig vaer demper himmelen mot graatt; storm-glimt lyser den opp et oyeblikk
+  uint16_t grey = weatherGrey(wx);
+  if (grey) {
+    uint16_t g = night ? C565(0x22, 0x26, 0x30) : C565(0x84, 0x8c, 0x98);
+    top = lerp565(top, g, grey, 16);
+    bot = lerp565(bot, g, grey, 16);
+  } else if (wx == W_HARSH_SUN && !night) {
+    top = lerp565(top, C565(0xff, 0xb0, 0x50), 6, 16);
+    bot = lerp565(bot, C565(0xff, 0xd8, 0x80), 6, 16);
+  }
+  if (wx == W_STORM && now % 7000 < 90) { top = C565(0xd8, 0xdc, 0xe8); bot = top; }
+  bool hideSun = grey > 0;
 
   // cielo en bandas
   for (int y = 0; y < HORIZON; y += 8)
     gfx->fillRect(0, y, LCD_WIDTH, 8, lerp565(top, bot, y, HORIZON));
 
   // sol o luna
-  if (night) {
+  if (hideSun) {
+    // skydekke: ingen sol, maane eller stjerner; flere og graaere skyer
+    uint16_t cc = night ? C565(0x3a, 0x40, 0x4e) : (wx == W_STORM ? C565(0x8a, 0x90, 0x9c) : C565(0xc4, 0xca, 0xd2));
+    drawClouds(now, cc);
+    drawClouds(now + 9000, lerp565(cc, top, 5, 16));
+  } else if (night) {
     gfx->fillCircle(360, 78, 24, C565(0xe8, 0xee, 0xf5));
     gfx->fillCircle(370, 72, 22, lerp565(top, bot, 78, HORIZON));  // creciente
     for (auto &st : STARS) gfx->fillRect(st[0], st[1], 4, 4, UI_WHITE);
+  } else if ((wx == W_HARSH_SUN || wx == W_SUNNY) && h < 18) {
+    // sol: klar himmel uten skyer; sterk sol er storre og har straaler
+    bool harsh = wx == W_HARSH_SUN;
+    uint16_t sc = harsh ? C565(0xff, 0xc4, 0x4a) : C565(0xff, 0xe7, 0x9f);
+    int r = harsh ? 32 : 28;
+    for (int k = 0; k < 8; k++) {
+      float a = (float)k * 0.785398f + (float)(now % 12000) * 0.000523f;
+      int x0 = 360 + (int)(cosf(a) * (r + 6)), y0 = 84 + (int)(sinf(a) * (r + 6));
+      int x1 = 360 + (int)(cosf(a) * (r + (harsh ? 20 : 13))), y1 = 84 + (int)(sinf(a) * (r + (harsh ? 20 : 13)));
+      gfx->drawLine(x0, y0, x1, y1, sc);
+      gfx->drawLine(x0 + 1, y0, x1 + 1, y1, sc);
+    }
+    gfx->fillCircle(360, 84, r, sc);
   } else if (h < 18) {
     gfx->fillCircle(360, 84, 26, h < 8 ? C565(0xff, 0xd9, 0x8a) : C565(0xff, 0xe7, 0x9f));
     drawClouds(now, C565(0xff, 0xff, 0xff));
@@ -1976,12 +2091,74 @@ void drawScene(uint8_t biome, uint32_t now, bool night) {
   } else {  // nieve
     gfx->fillRoundRect(-40, HORIZON - 10, 240, 36, 18, UI_WHITE);
     gfx->fillRoundRect(260, HORIZON - 6, 260, 32, 16, UI_WHITE);
-    uint16_t flake = night ? C565(0xc8, 0xd8, 0xea) : UI_WHITE;
-    for (int f = 0; f < 14; f++) {
-      int fx = (f * 47 + now / 40) % LCD_WIDTH;
-      int fy = (f * 70 + now / 16) % (HORIZON - 20);
-      gfx->fillRect(fx, fy, 3, 3, flake);
+    // snofall kommer naa fra vaeret (W_SNOW); i opphold ligger snoen bare paa bakken
+  }
+  if (wx == W_STORM) drawLightning(now);
+  drawWeatherFx(wx, now, night);
+}
+
+// vaeret der Pokemonen er (egg: noytralt, scenen er alltid engen)
+uint8_t sceneWeather() { return pet.isEgg() ? W_CLEAR : pet.weatherNow(); }
+
+// lite vaerikon til venstre for batteriet (opphold: ingen ikon)
+void drawWeatherIcon(int x, int y, uint16_t ink) {
+  uint8_t wx = sceneWeather();
+  if (wx == W_CLEAR) return;
+  uint16_t sun = C565(0xff, 0xc8, 0x3a), cloud = gNight ? C565(0x9a, 0xa4, 0xb4) : C565(0xb8, 0xc0, 0xcc);
+  uint16_t drop = C565(0x5a, 0xa0, 0xf0);
+  int cx = x + 9, cy = y + 7;
+  auto drawCloud = [&](uint16_t c) {
+    gfx->fillCircle(cx - 4, cy + 1, 4, c);
+    gfx->fillCircle(cx + 2, cy - 1, 5, c);
+    gfx->fillRect(cx - 8, cy + 1, 16, 5, c);
+  };
+  switch (wx) {
+    case W_SUNNY:
+    case W_HARSH_SUN: {
+      uint16_t c = wx == W_HARSH_SUN ? C565(0xff, 0x7a, 0x2a) : sun;
+      gfx->fillCircle(cx, cy, 4, c);
+      for (int k = 0; k < 8; k++) {
+        static const int8_t D[8][2] = { {0,-7},{5,-5},{7,0},{5,5},{0,7},{-5,5},{-7,0},{-5,-5} };
+        gfx->fillRect(cx + D[k][0], cy + D[k][1], 2, 2, c);
+      }
+      break;
     }
+    case W_CLOUDY: drawCloud(cloud); break;
+    case W_RAIN:
+      drawCloud(cloud);
+      for (int k = 0; k < 3; k++) gfx->drawLine(cx - 5 + k * 5, cy + 8, cx - 6 + k * 5, cy + 11, drop);
+      break;
+    case W_STORM:
+      drawCloud(C565(0x7c, 0x84, 0x90));
+      gfx->fillTriangle(cx + 1, cy + 5, cx - 3, cy + 10, cx + 1, cy + 10, sun);
+      gfx->fillTriangle(cx - 1, cy + 9, cx + 3, cy + 9, cx - 2, cy + 14, sun);
+      break;
+    case W_FOG:
+      cy -= 3;
+      drawCloud(cloud);
+      cy += 3;
+      gfx->fillRect(cx - 8, cy + 6, 16, 2, cloud);
+      gfx->fillRect(cx - 5, cy + 10, 12, 2, cloud);
+      break;
+    case W_WIND: {
+      // vindstrek med krokete ende (som et vaerkart-symbol)
+      uint16_t c = gNight ? C565(0xc8, 0xd4, 0xe4) : C565(0x5a, 0x7c, 0xa4);
+      gfx->fillRect(cx - 9, cy - 3, 13, 2, c);
+      gfx->fillRect(cx + 4, cy - 6, 2, 4, c);
+      gfx->fillRect(cx + 1, cy - 7, 4, 2, c);
+      gfx->fillRect(cx - 9, cy + 2, 16, 2, c);
+      gfx->fillRect(cx - 6, cy + 7, 10, 2, c);
+      gfx->fillRect(cx + 4, cy + 7, 2, 4, c);
+      gfx->fillRect(cx + 1, cy + 10, 4, 2, c);
+      break;
+    }
+    case W_SNOW:
+      gfx->drawLine(cx - 6, cy, cx + 6, cy, C565(0x8c, 0xc4, 0xf0));
+      gfx->drawLine(cx, cy - 6, cx, cy + 6, C565(0x8c, 0xc4, 0xf0));
+      gfx->drawLine(cx - 4, cy - 4, cx + 4, cy + 4, C565(0x8c, 0xc4, 0xf0));
+      gfx->drawLine(cx - 4, cy + 4, cx + 4, cy - 4, C565(0x8c, 0xc4, 0xf0));
+      break;
+    default: break;
   }
 }
 
@@ -2294,7 +2471,7 @@ bool render() {
   gNight = pet.sleeping || h < 6 || h >= 20;
   // drawScene cubre la pantalla completa (LCD_WIDTH x LCD_HEIGHT): sin fillScreen(NEGRO) previo para
   // que un flush DMA solapado nunca capture negro a medias (anti-parpadeo)
-  drawScene(pet.isEgg() ? 0 : wildBiome, millis(), gNight);
+  drawScene(pet.isEgg() ? 0 : wildBiome, millis(), gNight, sceneWeather());
 
   if (pet.ceremony) {
     const DexEntry &d = DEX_TBL[pet.speciesId];
@@ -2683,7 +2860,7 @@ void renderSack() {
 void drawGameScene() {
   int h = sceneHour();
   bool night = h < 6 || h >= 20;
-  drawScene(pet.isEgg() ? 0 : wildBiome, millis(), night);
+  drawScene(pet.isEgg() ? 0 : wildBiome, millis(), night, sceneWeather());
 }
 
 
@@ -3741,6 +3918,7 @@ void drawBattery(uint16_t ink) {
 
 void drawHeader(const char *name, uint16_t nameColor, const char *msg) {
   drawBattery(inkColor());
+  drawWeatherIcon(CX - 64, 10, inkColor());
   gfx->setTextColor(nameColor);
   setSize(3);
   setCur(centerX(name, 3), 52);
@@ -5114,6 +5292,36 @@ const char *eggMsg() {
   }
 }
 
+// vaer og dognrytme: hva Pokemonen synes (nullptr = bryr seg ikke)
+const char *weatherMoodMsg() {
+  int8_t mood = pet.weatherMood();
+  if (!mood) return nullptr;
+  uint8_t wx = pet.weatherNow();
+  const DexEntry &e = DEX_TBL[pet.speciesId];
+  bool fromWeather = weatherMoodFor(e.type, e.type2, wx, false) != 0;  // ellers er det natta
+  if (mood > 0) {
+    if (!fromWeather) return "Loves the night...";
+    switch (wx) {
+      case W_RAIN:      return "Loves the rain!";
+      case W_STORM:     return "Loves the storm!";
+      case W_SUNNY:     return "Enjoying the sun!";
+      case W_HARSH_SUN: return "Basking in the heat!";
+      case W_SNOW:      return "Loves the snow!";
+      case W_FOG:       return "Loves the fog...";
+      case W_WIND:      return "Loves the wind!";
+      default:          return nullptr;
+    }
+  }
+  switch (wx) {
+    case W_RAIN:      return "Hates the rain...";
+    case W_STORM:     return "Scared of the storm";
+    case W_SNOW:      return "Freezing...";
+    case W_SUNNY:
+    case W_HARSH_SUN: return "Too hot...";
+    default:          return nullptr;
+  }
+}
+
 const char *statusMsg() {
   if (pet.evolving()) return T(S_EVOLVING);
   if (bathUntil) return "Splish splash!";  // onomatopeya universal
@@ -5129,6 +5337,7 @@ const char *statusMsg() {
   if (pet.joy < 25) return T(S_SAD);
   if (pet.weight > 60) return T(S_CHUBBY);
   if (pet.shiny && pet.ageMinutes < 15) return T(S_IS_SHINY);
+  if (const char *wm = weatherMoodMsg()) return wm;
   return T(S_HAPPY);
 }
 
@@ -5502,7 +5711,7 @@ void forageTap(int16_t x, int16_t y) {
 
 void renderForage() {
   uint32_t now = millis();
-  drawScene(wildBiome, now, gNight);
+  drawScene(wildBiome, now, gNight, sceneWeather());
   if (forageOverUntil) {
     if (!timeLeft(forageOverUntil)) { forageOpen = false; return; }
     gfx->fillRoundRect(58, 106, 350, 240, 16, UI_WHITE);

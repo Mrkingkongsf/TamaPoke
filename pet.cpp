@@ -702,6 +702,23 @@ void Pet::setClock(uint32_t nowEpoch) {
   if (nowEpoch) save();  // persiste ya: un corte de luz no pierde la referencia
 }
 
+void Pet::advanceWeather(uint32_t mins) {
+  uint8_t b = wildBiome % 6;
+  if (weatherBiome != b || mins >= weatherMins) {
+    weather = weatherRoll(b, (uint32_t)random(1000000));
+    weatherMins = weatherDurationMin((uint32_t)random(1000000));
+    weatherBiome = b;
+    return;
+  }
+  weatherMins = (uint16_t)(weatherMins - mins);
+}
+
+int8_t Pet::weatherMood() const {
+  if (isEgg() || speciesId < 1 || speciesId > DEX_COUNT) return 0;
+  const DexEntry &e = DEX_TBL[speciesId];
+  return weatherMoodFor(e.type, e.type2, weather, isDarkNow());
+}
+
 void Pet::syncClock(uint32_t nowEpoch) {
   uint32_t seen = prefs.getUInt("seen", 0);
   lastSeenEpoch = nowEpoch;
@@ -712,6 +729,7 @@ void Pet::syncClock(uint32_t nowEpoch) {
     return;
   }
   if (mins > 14UL * 24 * 60) mins = 14UL * 24 * 60;  // tope: 2 semanas
+  advanceWeather(mins);  // vaeret gikk videre mens klokka var av
   int hh = -1, mm = 0;
   bool wokeOffline = false;
   {
@@ -807,6 +825,7 @@ void Pet::tick() {
                             // los 3 min con la especie sorteada y se perderia la
                             // eleccion del jugador
   ageMinutes++;
+  advanceWeather(1);
 
   if (isEgg()) {
     if (isMysteryEgg()) {  // 3-dagers egg: teller bare ned mens det er aktivt
@@ -856,6 +875,10 @@ void Pet::tick() {
   int dJoy = -1;
   if (fullness < 30) dJoy -= 2;
   if (hygiene < 30) dJoy -= 2;
+  // vaer og dognrytme: trives den, synker JOY halvparten saa fort; mistrives den, litt fortere
+  int8_t wm = weatherMood();
+  if (wm > 0 && ageMinutes % 2 == 0) dJoy += 1;
+  else if (wm < 0 && ageMinutes % 3 == 0) dJoy -= 1;
   joy = clamp100(joy + dJoy);
 
   // Descuido: dejar una estadistica por los suelos cuenta como error de
@@ -1665,6 +1688,9 @@ void Pet::save() {
   prefs.putBool("sleep", sleeping);
   prefs.putUChar("lend", lastEnd);
   prefs.putUChar("wbio", wildBiome % 6);
+  prefs.putUChar("wthr", weather);
+  prefs.putUChar("wthb", weatherBiome);
+  prefs.putUShort("wthm", weatherMins);
   if (lastSeenEpoch) prefs.putUInt("seen", lastSeenEpoch);
   prefs.putBytes("dexreg", dexReg, sizeof(dexReg));
   prefs.putUShort("strk", streak);
@@ -1760,6 +1786,10 @@ void Pet::load() {
   sleeping = prefs.getBool("sleep", false);
   lastEnd = prefs.getUChar("lend", CER_NONE);
   wildBiome = prefs.getUChar("wbio", 0) % 6;
+  weather = prefs.getUChar("wthr", W_CLEAR);
+  if (weather >= W_COUNT) weather = W_CLEAR;
+  weatherBiome = prefs.getUChar("wthb", 255);
+  weatherMins = prefs.getUShort("wthm", 0);
   if (lastEnd == CER_RUNAWAY) lastEnd = CER_NONE;  // rømning finnes ikke lenger: ingen straff på egg
   memset(dexReg, 0, sizeof(dexReg));
   prefs.getBytes("dexreg", dexReg, sizeof(dexReg));

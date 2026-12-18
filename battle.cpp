@@ -360,8 +360,38 @@ static int16_t wildDevolve(int16_t spec, int16_t lv) {
   return spec;
 }
 
+// vaer: 40 % sjanse for at en art av vaerets typer fra stedets liste dukker opp i stedet
+// (flere vann-Pokemon i regn osv.). Ingen art blir eksklusiv for et vaer.
+int16_t weatherSpawn(int16_t spec, uint32_t rng, uint8_t biome, bool night, uint8_t region, uint8_t weather) {
+  uint8_t types[2];
+  uint8_t nt = weatherBoostTypes(weather, types);
+  if (!nt || ((rng >> 12) % 100) >= WEATHER_SPAWN_PCT) return spec;
+  int16_t pool[24];
+  uint8_t n = 0;
+  auto add = [&](int16_t s) {
+    if (s < 1 || s > DEX_COUNT || n >= 24) return;
+    const DexEntry &e = DEX_TBL[s];
+    bool hit = false;
+    for (uint8_t k = 0; k < nt; k++) hit = hit || e.type == types[k] || e.type2 == types[k];
+    if (!hit) return;
+    for (uint8_t k = 0; k < n; k++) if (pool[k] == s) return;
+    pool[n++] = s;
+  };
+  for (uint8_t i = 0; i < 10; i++) add(WILD_DAY[region][biome][i]);
+  if (night) for (uint8_t i = 0; i < 4; i++) add(WILD_NIGHT[region][biome][i]);
+  // stedet har faa av typen (regn paa engen): vanlige arter av typen fra regionen
+  if (n < 3) {
+    int16_t lo = region == 0 ? 1 : (region == 1 ? DEX_KANTO_MAX + 1 : DEX_JOHTO_MAX + 1);
+    int16_t hi = region == 0 ? DEX_KANTO_MAX : (region == 1 ? DEX_JOHTO_MAX : DEX_HOENN_MAX);
+    for (int16_t d = lo; d <= hi; d++)
+      if (DEX_TBL[d].rarity == R_COMUN && !isEggExclusive(d)) add(d);
+  }
+  if (!n) return spec;
+  return pool[(rng >> 20) % n];
+}
+
 static void fillWild(Battler &out, uint16_t playerLevel, uint32_t rng,
-                     uint8_t biome, bool night, uint8_t region) {
+                     uint8_t biome, bool night, uint8_t region, uint8_t weather = 0) {
   memset(&out, 0, sizeof(out));
   if (biome > 5) biome = 0;
   if (region > 2) region = 0;
@@ -377,6 +407,7 @@ static void fillWild(Battler &out, uint16_t playerLevel, uint32_t rng,
       if (roll < SLOT_AT[i]) { slot = i; break; }
     }
     spec = (night && slot >= 6) ? WILD_NIGHT[region][biome][slot - 6] : WILD_DAY[region][biome][slot];
+    spec = weatherSpawn(spec, rng, biome, night, region, weather);
     if (slot >= 8) lv += 1;
     if (night) lv -= 1;
   }
@@ -405,8 +436,8 @@ void battlerMakeWild(Battler &out, uint16_t playerLevel, uint32_t rng) {
 }
 
 void battlerMakeWild(Battler &out, uint16_t playerLevel, uint32_t rng,
-                     uint8_t biome, bool night, uint8_t region) {
-  fillWild(out, playerLevel, rng, biome, night, region);
+                     uint8_t biome, bool night, uint8_t region, uint8_t weather) {
+  fillWild(out, playerLevel, rng, biome, night, region, weather);
 }
 
 // Authentic gym parties: Kanto (FireRed/LeafGreen), Johto (Gold/Silver/Crystal), Hoenn (Emerald).
@@ -592,6 +623,7 @@ static void beginFight(bool pvp, bool host, bool wild) {
   gBattle.moveSel = 0;
   gBattle.pendingMove = 0;
   gBattle.msg[0] = 0;
+  gBattle.weather = W_CLEAR;
   loadSides();
   gBattle.phase = BP_INTRO;
   gBattle.phaseUntil = millis() + 1400;
@@ -610,17 +642,24 @@ void battleStartWild(Pet &p, uint8_t biome) {
   if (!fillPlayerParty(p)) return;
   Battler foe;
   uint8_t bio = biome < 6 ? biome : 0;
-  uint32_t h = p.lastSeenEpoch ? (p.lastSeenEpoch / 3600) % 24 : 12;
-  bool night = p.sleeping || h < 6 || h >= 20;
+  bool night = p.sleeping || p.isDarkNow();  // lokal tid, samme som himmelen
+  // vaeret gjelder bare der du er: reiser du til et annet biom, er det noytralt til det er trukket
+  uint8_t wx = (bio == p.wildBiome % 6) ? p.weatherNow() : W_CLEAR;
   uint32_t rng = (uint32_t)millis() ^ ((uint32_t)p.speciesId << 8);
   uint8_t reg = p.region <= p.maxRegion() ? p.region : p.maxRegion();
-  battlerMakeWild(foe, p.level(), rng, bio, night, reg);
+  battlerMakeWild(foe, p.level(), rng, bio, night, reg, wx);
   gBattle.partyB[0] = foe;
   gBattle.nB = 1;
   gBattle.iB = 0;
   beginFight(false, true, true);
   gBattle.wildBiome = bio;
   gBattle.wildNight = night;
+  gBattle.weather = wx;
+  if (weatherDamageMul10(wx, TYPE_WATER) != 10) {  // bare regn og sol endrer kampen: si fra
+    size_t l = strlen(gBattle.msg);
+    snprintf(gBattle.msg + l, sizeof(gBattle.msg) - l, "%s",
+             (wx == W_RAIN || wx == W_STORM) ? " It's raining!" : " The sun is harsh!");
+  }
   gBattle.ballPage = 0;
   gBattle.selectedBall = BALL_POKE;
   if (wildIsSpecial(rng))
@@ -900,6 +939,8 @@ static void doMove(Battler &atk, Battler &def, uint8_t moveSlot, TurnLog &log, u
     bool crit = (roll(256) < critT);
     if (crit) critAny = true;
     uint16_t dmg = calcDamage(atk, def, mv, crit, tmul, (uint8_t)roll(16));
+    uint8_t wmul = weatherDamageMul10(gBattle.weather, mv.type);  // regn/sol (bare villkamp)
+    if (wmul != 10 && dmg) { dmg = (uint16_t)(dmg * wmul / 10); if (!dmg) dmg = 1; }
     if (mv.power == 1 && mv.type == TYPE_GHOST) dmg = atk.level; // Night Shade
     if (mv.power == 1 && mv.type == TYPE_DRAGON) dmg = 40;       // Dragon Rage
     if (mv.power == 1 && mv.type == TYPE_FIGHTING) dmg = atk.level; // Seismic Toss

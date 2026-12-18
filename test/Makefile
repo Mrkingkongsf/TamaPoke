@@ -10,9 +10,9 @@ BUILD    := build
 BIN      := $(BUILD)/tamapoke_tests
 
 SOURCES := main.cpp shim/shim.cpp test_pet.cpp test_dex.cpp test_i18n.cpp test_battle.cpp \
-           test_party.cpp test_trade.cpp test_features.cpp test_night.cpp test_batcurve.cpp test_items.cpp test_eggs_biomes.cpp test_pokeballs.cpp \
+           test_party.cpp test_trade.cpp test_features.cpp test_night.cpp test_batcurve.cpp test_items.cpp test_eggs_biomes.cpp test_pokeballs.cpp test_weather.cpp \
            $(SRC_DIR)/pet.cpp ../clockzone.cpp $(SRC_DIR)/i18n.cpp $(SRC_DIR)/battle.cpp \
-           $(SRC_DIR)/battle_link.cpp $(SRC_DIR)/trade_proto.cpp
+           $(SRC_DIR)/battle_link.cpp $(SRC_DIR)/trade_proto.cpp $(SRC_DIR)/weather.cpp
 
 .PHONY: all run clean asan
 all: run

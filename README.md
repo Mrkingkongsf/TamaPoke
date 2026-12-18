@@ -126,6 +126,32 @@ After any ending, a **new egg** appears.
 - **Pokédex:** raising a species registers it; **151 → 251 → 386 + shinies** to
   complete as the regions unlock.
 
+### Weather & time of day
+- Each place (biome) has its own **weather**, rolled at random on each watch and
+  lasting **2–5 hours**. **Clear** is the most common and does nothing.
+
+| Biome | Possible weather |
+|---|---|
+| Meadow | clear, sunny, cloudy, rain |
+| Beach | clear, sunny, rain, storm |
+| Forest | clear, rain, fog |
+| Volcano | clear, harsh sun |
+| Peak | clear, wind, snow |
+| Snow | clear, snow |
+
+- **Mood:** Water and Grass types love rain, Fire types love the sun but hate rain
+  and snow, Ice types love snow, Electric types love storms, Flying types love
+  wind, Ghost types love fog, and Ghost and Dark types love the night
+  (20:00–06:00). A happy
+  Pokémon loses JOY half as fast (so it also earns more hourly EXP); an unhappy
+  one a little faster. There is no sun at night.
+- **Wild Pokémon:** 40 % of encounters favour the weather's types (more Water in
+  rain, Electric in storms, Ice in snow…). Night already has its own list.
+- **Wild battles:** rain makes Water moves ×1.5 and Fire moves ×0.5; sun does the
+  opposite. Gyms are indoors and PvP is neutral.
+- Eevee evolves into **Espeon by day** and **Umbreon by night**.
+- Serial `WX` shows the weather; `WX n` (0–8) sets it for testing.
+
 ### Battles
 - Open with the **⚔ button** (bottom right). Pick **WILD** (in the current biome),
   a **gym**, **find other player** (PvP) or **trade**. The battle always starts

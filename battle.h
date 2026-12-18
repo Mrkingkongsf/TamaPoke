@@ -124,6 +124,7 @@ struct Battle {
   bool caught;
   uint8_t wildBiome;
   bool wildNight;
+  uint8_t weather;  // W_* i villkamp (0 = opphold); gym og PvP er alltid noytralt
   uint8_t ballPage;
   uint8_t selectedBall;
   uint8_t turn;
@@ -165,7 +166,7 @@ uint8_t battlePartyOrder(const Pet &p, uint8_t out[PARTY_SIZE]);
 void battlerFromPet(Battler &out, const Pet &p);
 void battlerMakeWild(Battler &out, uint16_t playerLevel, uint32_t rng);
 void battlerMakeWild(Battler &out, uint16_t playerLevel, uint32_t rng,
-                     uint8_t biome, bool night, uint8_t region = 0);
+                     uint8_t biome, bool night, uint8_t region = 0, uint8_t weather = 0);
 void battlerMakeGym(Battler *out, uint8_t *n, uint8_t gym, uint8_t region = 0);
 const char *battleGymLeader(uint8_t gym, uint8_t region = 0);
 uint8_t battleGymCount(uint8_t gym, uint8_t region = 0);
@@ -211,6 +212,8 @@ void monFromBattler(Mon &out, const Battler &b);
 void battleFillMsg(const TurnLog &log, const Battler &user, const Battler &target);
 // trener-/gym-AI: hvor ofte (%) den tar det beste trekket; ellers vektet tilfeldig
 #define CPU_SMART_PCT 75
+#define WEATHER_SPAWN_PCT 40  // villkamp: sjanse for en art av vaerets type
+int16_t weatherSpawn(int16_t spec, uint32_t rng, uint8_t biome, bool night, uint8_t region, uint8_t weather);
 uint16_t cpuMoveScore(const Battler &me, const Battler &foe, uint8_t id);
 // Trinn-for-trinn visning i BP_RESOLVE: bare forsvarerens HP-bar tømmes under hvert steg
 uint16_t battleDispHp(uint8_t side, uint32_t now);

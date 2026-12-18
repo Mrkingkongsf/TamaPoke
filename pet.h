@@ -1,4 +1,5 @@
 #pragma once
+#include "weather.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include "dex.h"
@@ -266,6 +267,14 @@ public:
   bool nightSleep = false;        // sover fordi det er natt (vekkes 08:00)
   int localHour() const;          // 0-23 fra RTC-tiden, -1 uten klokke
   bool isNightNow() const { return isNightHour(localHour()); }
+  bool isDarkNow() const { return isDarkHour(localHour()); }  // himmel/spokelser: 20-06
+  // ---- vaer (weather.h): trekkes tilfeldig per biom, varer 2-5 timer ----
+  uint8_t weather = W_CLEAR;     // trukket vaer (lagret)
+  uint8_t weatherBiome = 255;    // biomet vaeret ble trukket for (255 = ikke trukket)
+  uint16_t weatherMins = 0;      // minutter igjen av vaeret
+  void advanceWeather(uint32_t mins);  // teller ned; trekker nytt ved utlop eller nytt biom
+  uint8_t weatherNow() const { return weatherEffective(weather, isDarkNow()); }
+  int8_t weatherMood() const;    // aktiv Pokemon: +1 trives, -1 mistrives, 0 noytral
   // kalles fra loop(): legger seg kl. 23 (når UI er i ro), våkner kl. 08
   void nightCheck(bool uiIdle);
   bool showShush() const { return timeLeft(shushUntil) > 0; }
