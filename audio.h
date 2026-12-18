@@ -16,6 +16,10 @@ enum Sfx : uint8_t {
   SFX_LEVEL,    // sube de nivel
   SFX_FIGHT,    // combate
   SFX_WIN,      // victoria
+  SFX_HIT,      // kamp: vanlig treff
+  SFX_HIT_SUPER,  // kamp: supereffektivt (to harde, stigende slag)
+  SFX_HIT_WEAK,   // kamp: lite effektivt / ingen effekt (dempet, synkende)
+  SFX_ALERT,      // et behov er kritisk lavt: trenger oppmerksomhet
   SFX_COUNT
 };
 

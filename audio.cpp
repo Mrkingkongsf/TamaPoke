@@ -117,12 +117,17 @@ static const Note N_BYE[]    = {{784, 150}, {659, 150}, {523, 280}};
 static const Note N_LEVEL[]  = {{784, 70}, {1047, 130}};
 static const Note N_FIGHT[]  = {{440, 60}, {554, 80}};
 static const Note N_WIN[]    = {{659, 90}, {784, 90}, {1047, 160}};
+static const Note N_HIT[]    = {{392, 45}, {262, 70}};
+static const Note N_HIT_SUP[] = {{523, 40}, {0, 15}, {784, 45}, {1175, 110}};
+static const Note N_HIT_WEAK[] = {{247, 60}, {175, 120}};
+static const Note N_ALERT[]  = {{1175, 70}, {0, 60}, {1175, 70}, {0, 60}, {880, 140}};
 
 struct SfxDef { const Note *n; uint8_t len; };
 static const SfxDef SFX[SFX_COUNT] = {
   {N_TAP, 1}, {N_EAT, 3}, {N_PLAY, 2}, {N_HEART, 2}, {N_HATCH, 4},
   {N_EVOLVE, 5}, {N_MEDAL, 5}, {N_DENY, 2}, {N_BYE, 3}, {N_LEVEL, 2},
-  {N_FIGHT, 2}, {N_WIN, 3},
+  {N_FIGHT, 2}, {N_WIN, 3}, {N_HIT, 2}, {N_HIT_SUP, 4}, {N_HIT_WEAK, 2},
+  {N_ALERT, 5},
 };
 
 void cryPlay(uint16_t) {}  // optional species cries from SD (future)

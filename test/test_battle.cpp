@@ -419,7 +419,7 @@ TEST(pp, legge_seg_gjenoppretter_pp) {
   CHECK(full);
 }
 
-TEST(battle, motstander_velger_tilfeldig_blant_egne_moves) {
+TEST(battle, vill_velger_tilfeldig_gym_velger_smart) {
   for (int gym = 0; gym < 2; gym++) {
     memset(&gBattle, 0, sizeof(gBattle));
     gBattle.wild = !gym;
@@ -440,7 +440,17 @@ TEST(battle, motstander_velger_tilfeldig_blant_egne_moves) {
       CHECK(gBattle.pendingMove < 4);
       cnt[gBattle.pendingMove]++;
     }
-    for (int k = 0; k < 4; k++) CHECK_MSG(cnt[k] > 120, "hvert eget move skal velges");
+    if (!gym) {
+      for (int k = 0; k < 4; k++) CHECK_MSG(cnt[k] > 120, "vill: hvert eget move skal velges");
+    } else {
+      // gym: det beste trekket dominerer, men alle nyttige trekk brukes av og til
+      int best = 0;
+      for (int k = 1; k < 4; k++)
+        if (cpuMoveScore(b, gBattle.a, mv[k]) > cpuMoveScore(b, gBattle.a, mv[best])) best = k;
+      CHECK_MSG(cnt[best] > 560, "gym: beste trekk velges oftest");
+      for (int k = 0; k < 4; k++)
+        if (cpuMoveScore(b, gBattle.a, mv[k]) > 0) CHECK_MSG(cnt[k] > 0, "gym: nyttige trekk brukes av og til");
+    }
   }
 }
 
@@ -570,5 +580,59 @@ TEST(battle, motstanderen_bruker_alle_angrepene_sine) {
     seen[gBattle.pendingMove]++;
   }
   for (int i = 0; i < 4; i++) CHECK_MSG(seen[i] > 40, "hvert angrep brukes jevnlig");
+  battleClose();
+}
+
+static uint8_t moveIdByName(const char *name) {
+  for (int i = 0; i < 255; i++)
+    if (moveDef((uint8_t)i).name && strcmp(moveDef((uint8_t)i).name, name) == 0) return (uint8_t)i;
+  return 255;
+}
+
+TEST(battle, gymleder_velger_oftest_supereffektivt_angrep) {
+  Pet p;
+  freshPet(p);
+  battleStartWild(p, 0);
+  gBattle.wild = false;  // gym/trener
+  gBattle.a.type = TYPE_FIRE;
+  gBattle.a.type2 = TYPE_FIRE;
+  gBattle.b.type = TYPE_WATER;
+  gBattle.b.type2 = TYPE_WATER;
+  uint8_t wg = moveIdByName("WATER GUN"), gr = moveIdByName("GROWL");
+  CHECK(wg != 255 && gr != 255);
+  uint8_t mv[4] = { 0, gr, wg, 0 };
+  memcpy(gBattle.b.moves, mv, 4);
+  for (int i = 0; i < 4; i++) gBattle.b.pp[i] = 20;
+  int seen[4] = { 0, 0, 0, 0 };
+  for (int t = 0; t < 400; t++) {
+    randomSeed((unsigned long)(t * 2654435761u + 7));
+    battleCpuPick(false);
+    CHECK(gBattle.pendingMove < 3);
+    seen[gBattle.pendingMove]++;
+  }
+  CHECK_MSG(seen[2] > 300, "Water Gun mot ildtype skal velges oftest");
+  CHECK_MSG(seen[0] > 0 && seen[1] > 0, "ikke helt forutsigbar: de andre brukes av og til");
+  battleClose();
+}
+
+TEST(battle, gymleder_bruker_ikke_angrep_uten_effekt) {
+  Pet p;
+  freshPet(p);
+  battleStartWild(p, 0);
+  gBattle.wild = false;
+  gBattle.a.type = TYPE_GROUND;
+  gBattle.a.type2 = TYPE_GROUND;
+  gBattle.a.status = ST_NONE;
+  uint8_t tw = moveIdByName("THUNDER WAVE");
+  CHECK(tw != 255);
+  CHECK_EQ(cpuMoveScore(gBattle.b, gBattle.a, tw), 0);
+  uint8_t mv[4] = { 0, tw, 0, 0 };
+  memcpy(gBattle.b.moves, mv, 4);
+  for (int i = 0; i < 4; i++) gBattle.b.pp[i] = 20;
+  for (int t = 0; t < 200; t++) {
+    randomSeed((unsigned long)(t * 2654435761u + 3));
+    battleCpuPick(false);
+    CHECK_EQ(gBattle.pendingMove, 0);
+  }
   battleClose();
 }

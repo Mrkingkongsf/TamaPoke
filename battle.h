@@ -209,6 +209,9 @@ uint16_t calcDamage(const Battler &atk, const Battler &def, const MoveDef &mv,
 uint16_t xpForWin(const Battler &foe, bool trainer);
 void monFromBattler(Mon &out, const Battler &b);
 void battleFillMsg(const TurnLog &log, const Battler &user, const Battler &target);
+// trener-/gym-AI: hvor ofte (%) den tar det beste trekket; ellers vektet tilfeldig
+#define CPU_SMART_PCT 75
+uint16_t cpuMoveScore(const Battler &me, const Battler &foe, uint8_t id);
 // Trinn-for-trinn visning i BP_RESOLVE: bare forsvarerens HP-bar tømmes under hvert steg
 uint16_t battleDispHp(uint8_t side, uint32_t now);
 uint8_t battleDispStatus(uint8_t side, uint32_t now);

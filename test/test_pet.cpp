@@ -1079,3 +1079,44 @@ TEST(xp, fornoyd_gir_full_exp_og_lave_behov_mindre) {
   CHECK_EQ(xpForOneHour(p, XP_FULL_MOOD / 2), (uint32_t)(XP_PER_HOUR / 2));
   CHECK_EQ(xpForOneHour(p, 0), (uint32_t)0);
 }
+
+// ---------------- varsellyd ved kritisk behov (des. 2026) ----------------
+TEST(pet, varsel_piper_naar_behov_blir_kritisk_og_gjentas_hver_halvtime) {
+  Pet p;
+  mockNvsReset();
+  mockSetMillis(0);
+  p.begin();
+  p.chooseStarter(4);
+  p.eggTap(); p.eggTap(); p.eggTap();
+  CHECK(!p.isEgg());
+  p.sleeping = false;
+  p.fullness = p.joy = p.energy = p.hygiene = 90;
+  p.checkNeedAlert();
+  CHECK_EQ((int)p.needAlerts, 0);
+  p.fullness = 20;  // sulten
+  p.checkNeedAlert();
+  CHECK_EQ((int)p.needAlerts, 1);
+  for (int m = 1; m < NEED_ALERT_REPEAT_MIN; m++) p.checkNeedAlert();
+  CHECK_EQ((int)p.needAlerts, 1);  // ikke mas hvert minutt
+  p.checkNeedAlert();
+  CHECK_EQ((int)p.needAlerts, 2);  // ny paaminnelse etter en halvtime
+  p.fullness = 90;            // matet: varselet nullstilles
+  p.checkNeedAlert();
+  p.hygiene = 10;
+  p.checkNeedAlert();
+  CHECK_EQ((int)p.needAlerts, 3);  // nytt kritisk behov piper med en gang
+}
+
+TEST(pet, varsel_er_stille_mens_den_sover) {
+  Pet p;
+  mockNvsReset();
+  mockSetMillis(0);
+  p.begin();
+  p.chooseStarter(4);
+  p.eggTap(); p.eggTap(); p.eggTap();
+  CHECK(!p.isEgg());
+  p.fullness = 5;
+  p.sleeping = true;
+  for (int m = 0; m < 120; m++) p.checkNeedAlert();
+  CHECK_EQ((int)p.needAlerts, 0);
+}

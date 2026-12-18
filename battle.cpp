@@ -790,6 +790,7 @@ void battleFillMsg(const TurnLog &log, const Battler &user, const Battler &targe
     return;
   }
   if (log.immune) {
+    sfxPlay(SFX_HIT_WEAK);
     snprintf(gBattle.msg, sizeof(gBattle.msg), "It doesn't affect %s...", tn);
     return;
   }
@@ -800,6 +801,10 @@ void battleFillMsg(const TurnLog &log, const Battler &user, const Battler &targe
       snprintf(gBattle.msg, sizeof(gBattle.msg), "%s used %s!", un, mv.name);
     return;
   }
+  // treff-lyd etter typeeffekt (som i spillene): supereffektivt, lite effektivt eller vanlig
+  if (log.typeMul >= 20) sfxPlay(SFX_HIT_SUPER);
+  else if (log.typeMul > 0 && log.typeMul < 10) sfxPlay(SFX_HIT_WEAK);
+  else sfxPlay(SFX_HIT);
   char extra[24] = "";
   if (log.crit) strncpy(extra, " Critical!", sizeof(extra) - 1);
   else if (log.typeMul >= 20) strncpy(extra, " Super effective!", sizeof(extra) - 1);
@@ -1003,6 +1008,41 @@ static int8_t cpuWantSwitch() {
   return -1;
 }
 
+// Poeng for et trekk fra trener-/gym-AI: forventet skade (styrke x typeeffekt x STAB
+// x treffsikkerhet), eller nytte for statustrekk akkurat naa. 0 = ubrukelig.
+uint16_t cpuMoveScore(const Battler &me, const Battler &foe, uint8_t id) {
+  const MoveDef &mv = moveDef(id);
+  if (mv.power > 0) {
+    uint8_t tm = typeMul2(mv.type, foe.type, foe.type2);
+    if (!tm) return 0;                                   // ingen effekt
+    uint32_t s = (uint32_t)mv.power * tm / 10;           // 10 = noytral
+    if (mv.type == me.type || mv.type == me.type2) s = s * 3 / 2;  // STAB
+    s = s * mv.acc / 100;
+    if (mv.effect == EFF_RECOIL && me.hp * 3 < me.hpMax) s /= 2;
+    if (s > 400) s = 400;
+    return s ? (uint16_t)s : 1;
+  }
+  switch (mv.effect) {
+    case EFF_HEAL:
+      if (me.hp * 2 < me.hpMax) return 120;
+      return me.hp < me.hpMax ? 10 : 0;
+    case EFF_SLEEP:
+      return foe.status == ST_NONE ? 70 : 0;
+    case EFF_PARA:
+      if (foe.status != ST_NONE) return 0;
+      if (mv.type == TYPE_ELECTRIC && (foe.type == TYPE_GROUND || foe.type2 == TYPE_GROUND)) return 0;
+      return 55;
+    case EFF_ATK_DOWN: return foe.atkStage > -2 ? 20 : 3;
+    case EFF_DEF_DOWN: return foe.defStage > -2 ? 20 : 3;
+    case EFF_SPA_DOWN: return foe.spaStage > -2 ? 20 : 3;
+    case EFF_SPD_DOWN: return foe.spdStage > -2 ? 20 : 3;
+    case EFF_ATK_UP:   return me.atkStage < 2 ? 30 : 3;
+    case EFF_SPE_UP:   return me.speStage < 2 ? 25 : 3;
+    case EFF_DEF_UP:   return me.defStage < 2 ? 20 : 3;
+    default:           return 10;
+  }
+}
+
 void battleCpuPick(bool allowSwitch) {
   int8_t sw = allowSwitch ? cpuWantSwitch() : -1;
   if (sw >= 0) {
@@ -1010,14 +1050,32 @@ void battleCpuPick(bool allowSwitch) {
     gBattle.pendingMove = (uint8_t)(6 + sw);
     return;
   }
-  // Ville og Gym-motstandere velger jevnt tilfeldig blant sine egne moves med PP igjen.
   // Kalles bare for CPU (PvP bruker motstanderens valg fra lenken).
   int last = movesInUse(gBattle.b.moves) - 1;
   uint8_t cand[4], n = 0;
   for (int i = 0; i <= last; i++)
     if (gBattle.b.pp[i] > 0) cand[n++] = (uint8_t)i;
   if (!n) { gBattle.pendingMove = 0; return; }  // tomt for PP: doMove bruker Struggle
-  gBattle.pendingMove = cand[(uint8_t)random((long)n)];
+  // Ville Pokemon velger jevnt tilfeldig blant sine moves (som i spillene).
+  if (gBattle.wild) { gBattle.pendingMove = cand[(uint8_t)random((long)n)]; return; }
+  // Gymledere og trenere tenker: oftest det beste trekket mot din Pokemon,
+  // ellers et tilfeldig av de nyttige, vektet etter poeng (ikke helt forutsigbart).
+  uint16_t sc[4];
+  uint8_t best = 0;
+  uint32_t total = 0;
+  for (uint8_t k = 0; k < n; k++) {
+    sc[k] = cpuMoveScore(gBattle.b, gBattle.a, gBattle.b.moves[cand[k]]);
+    total += sc[k];
+    if (sc[k] > sc[best]) best = k;
+  }
+  if (!total) { gBattle.pendingMove = cand[(uint8_t)random((long)n)]; return; }
+  if (random(100) < CPU_SMART_PCT) { gBattle.pendingMove = cand[best]; return; }
+  uint32_t r = (uint32_t)random((long)total);
+  for (uint8_t k = 0; k < n; k++) {
+    if (r < sc[k]) { gBattle.pendingMove = cand[k]; return; }
+    r -= sc[k];
+  }
+  gBattle.pendingMove = cand[best];
 }
 
 bool battleSwitchTo(uint8_t slot, Pet &p, bool forced) {

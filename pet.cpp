@@ -778,7 +778,26 @@ void Pet::update(uint32_t nowMs) {
   while (nowMs - lastTick >= PET_TICK_MS) {
     lastTick += PET_TICK_MS;
     tick();
+    checkNeedAlert();  // bare live minutter: innhenting etter av-tid piper ikke
   }
+}
+
+// Varsellyd naar et behov er kritisk lavt: en gang naar det blir kritisk, saa hvert
+// NEED_ALERT_REPEAT_MIN minutt saa lenge det varer. Aldri mens den sover eller er egg.
+void Pet::checkNeedAlert() {
+  bool crit = !isEgg() && !sleeping && ceremony == CER_NONE && !starterPick &&
+              (fullness < NEED_ALERT_LOW || joy < NEED_ALERT_LOW ||
+               energy < NEED_ALERT_LOW || hygiene < NEED_ALERT_LOW);
+  if (!crit) {
+    needAlertOn = false;
+    needAlertMins = 0;
+    return;
+  }
+  if (needAlertOn && ++needAlertMins < NEED_ALERT_REPEAT_MIN) return;
+  needAlertOn = true;
+  needAlertMins = 0;
+  needAlerts++;
+  sfxPlay(SFX_ALERT);
 }
 
 void Pet::tick() {

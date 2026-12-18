@@ -15,6 +15,9 @@
 // (snittet av FOOD/JOY/ENE/HYG, malt hvert minutt). Snitt >= XP_FULL_MOOD gir
 // full XP_PER_HOUR; under det synker den lineaert mot 0.
 #define XP_FULL_MOOD 80
+// varsellyd naar FOOD/JOY/ENE/HYG er under denne (samme grense som "sulten"-meldingene)
+#define NEED_ALERT_LOW 25
+#define NEED_ALERT_REPEAT_MIN 30  // gjenta hvert 30. minutt mens det fortsatt er kritisk
 #define EAT_ANIM_MS 2500UL
 #define HEART_MS 1500UL
 #define EVOLVE_ANIM_MS 5200UL              // animacion de evolucion (mas larga = mas epica)
@@ -497,12 +500,16 @@ public:
   // ultima hora real persistida; sirve para resembrar un RTC que perdio la hora
   uint32_t savedEpoch() { return prefs.getUInt("seen", 0); }
   void flushSave();
+  void checkNeedAlert();     // kalles hvert live minutt (update); piper ved kritisk behov
+  uint16_t needAlerts = 0;   // antall varsler spilt (kun RAM, for test/serial)
 
 private:
   Preferences prefs;
   uint32_t contentSum = 0;  // sum av contentPct() hvert minutt i inneværende time (kun RAM)
   uint8_t contentMins = 0;
   void accrueHourXp();      // kalles hvert spillminutt; gir EXP ved hel time
+  bool needAlertOn = false; // et behov er kritisk og varselet har lydt (kun RAM)
+  uint8_t needAlertMins = 0;
   uint32_t lastTick = 0;
   uint32_t eatUntil = 0;
   uint32_t heartUntil = 0;
