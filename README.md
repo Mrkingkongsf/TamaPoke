@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://socquique.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v1.17-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v1.25-8A2BE2)
 [![CI](https://github.com/socquique/TamaPoke/actions/workflows/ci.yml/badge.svg)](https://github.com/socquique/TamaPoke/actions/workflows/ci.yml)
 ![Code](https://img.shields.io/badge/code-CC%20BY--NC--SA%204.0-blue)
 ![Languages](https://img.shields.io/badge/languages-9-FFCB05)
@@ -11,8 +11,9 @@
 
 A gen-1-Pokémon-inspired tamagotchi for the
 **Waveshare ESP32-S3-Touch-AMOLED-1.75** (round 466×466 AMOLED, CO5300 driver
-over QSPI, CST9217 touch over I2C). Raise any of the 151, evolve it, train it
-and complete them all (shinies included).
+over QSPI, CST9217 touch over I2C). Raise it, evolve it, battle wild Pokémon,
+trainers and gyms, and complete the Pokédex: the 151 of Kanto first, then Johto
+(up to 251) and Hoenn (up to 386) as you beat every gym of the region before.
 
 > **Personal, non-commercial fan project.** Code is CC BY-NC-SA 4.0 (no selling it or devices that run it); the sprites are from
 > PMD SpriteCollab (CC BY-NC, Pokémon © Nintendo/Game Freak), and the 3D case is
@@ -22,17 +23,19 @@ and complete them all (shinies included).
 
 ## Status
 
-Running on hardware. Implemented: the 151 + shinies animated from microSD, full
-life cycle (egg by rarity → evolution → farewell/release/runaway, each gated
-behind a decision dialog), bred-Pokédex with gallery, battle stats (genes +
-training), retention hooks (streak / bond / medals / name), biome + real-time
-backgrounds, ball minigame, training bag, animated bath, RTC with offline
-progression, battery (AXP2101) and PWR button, anti-burn-in dimming,
-**sound (ES8311)**, **9 UI languages (English default)**, **starter choice on
-first run**, and a one-click **web installer**.
+Running on hardware. Implemented: 386 Pokémon + shinies animated from microSD
+(Johto and Hoenn unlock region by region), full life cycle (egg by rarity →
+evolution → farewell/release/runaway, each gated behind a decision dialog),
+**turn-based battles** (wild, trainers, 24 gyms, Poké Center), **PvP and trading
+between two watches**, a party of six plus a PC box, an **item bag** (balls,
+stones, Rare Candy, TMs/HMs, ingredients), a **pokeball workshop** and several
+mini games, bred-Pokédex with gallery, battle stats (genes + training),
+retention hooks (streak / bond / medals / name), biome + real-time backgrounds,
+animated bath, RTC with offline progression, battery (AXP2101) and PWR button,
+anti-burn-in dimming, **sound (ES8311)**, **9 UI languages (English default)**,
+**starter choice on first run**, and a one-click **web installer**.
 
-Pending: wild encounters / battle (designed, not implemented), 3D case, soak
-test. See **Roadmap**.
+Pending: soak test. See **Roadmap**.
 
 ## Game manual (the actual numbers)
 
@@ -74,26 +77,30 @@ While **awake**, per minute:
 ### Eggs & who you get (spawn odds)
 - **First ever pet:** you pick a starter — **Bulbasaur / Charmander / Squirtle**.
 - Hatch the egg: tap it **3×** (or wait — it hatches on its own).
-- Every later egg rolls a **rarity tier** (over the ~79 base forms that come from eggs):
+- Eggs only hatch **base forms** (Charmander, never Charmeleon), and only from
+  the regions you have unlocked. Evolved forms come from evolving.
+- Every later egg is a weighted draw over those base forms:
 
-| Tier | Base chance | After a proper goodbye | # species |
-|---|---|---|---|
-| ✨ Legendary | ~3 %\* | ~10 % | 5 |
-| 🔵 Rare | ~27 % | ~45 % | 27 |
-| ⚪ Common | the rest | the rest | 47 |
+| Tier | Weight | After a proper goodbye |
+|---|---|---|
+| ⚪ Common | 48 | 48 |
+| 🔵 Rare | 10 | 20 |
+| ✨ Legendary | 1 | 4 |
 
-  \* Legendaries only start appearing once you've **registered ≥ 25** Pokémon.
-- A daily **streak** and high **bond** push rare/legendary odds higher.
+- Species **not yet in your Pokédex count 3×**, so the dex stays completable.
+- A daily **streak** and high **bond** add to the rare and legendary weights.
 - A clean **goodbye blesses** the next egg; a **run-away curses** it (forces Common).
-- Within a tier it favors species whose **evolution line you haven't finished** (so
-  all 151 are completable).
-- **Shiny:** base **1 / 48** (→ **1 / 24** right after a goodbye), improved by
-  streak/bond down to a best of **1 / 8**. Tracked separately in the dex.
+- **Shiny:** base **1 / 64** (→ **1 / 32** right after a goodbye), improved by
+  streak/bond down to a best of **1 / 16**. Tracked separately in the dex.
 - Every hatch rolls unique **genes** (90–110 % per stat) — no two are identical.
 
 ### Evolution
-- Triggers when **level ≥ its evolution level** (16 for most base forms; ~30 for
-  stone-style, ~40 for trade-style) **and every stat ≥ 40** at that moment.
+- **Level evolutions** trigger when **level ≥ its evolution level** **and every
+  stat ≥ 40** at that moment.
+- **Stone evolutions** (Pikachu, Eevee, Vulpix…) use a stone from the item bag.
+- **Trade evolutions** (Kadabra, Machoke, Graveler, Haunter…) happen when you trade
+  the Pokémon to the other watch.
+- **Friendship evolutions** (Golbat, Chansey, Pichu…) need high friendship.
 - **Never automatic** — a button appears and **you tap to witness it** (with a
   flicker between the old and new form). Each **slip-up delays it by 1 level**.
 - You can **decline** ("keep form"); it re-offers at the next level.
@@ -116,11 +123,28 @@ After any ending, a **new egg** appears.
   neglect. Both streak & bond improve egg/shiny odds.
 - **8 medals** (Lv10/25/50, favorite berry found, 7-day streak, max bond, final form,
   "fit" = weight 0 & no slip-ups), per-pet + a global counter.
-- **Pokédex:** raising a species registers it; **151 + shinies** to complete.
+- **Pokédex:** raising a species registers it; **151 → 251 → 386 + shinies** to
+  complete as the regions unlock.
 
-### Battle stats
-ATK / DEF / SPD = real **Gen-1 base** × genes + level + training (STRENGTH ← bag,
-SPEED ← minigame, DEFENSE ← 12 h of unbroken good care). *(Battles: on the roadmap.)*
+### Battles
+- Open with the **⚔ button** (bottom right). Pick **WILD** (in the current biome),
+  a **gym**, **find other player** (PvP) or **trade**. The battle always starts
+  with your **active** Pokémon; the rest of the party can switch in.
+- Turn-based, Pokémon Yellow style: Gen-1 type chart ("It's super effective!"),
+  four moves with PP, status (poison, sleep, paralysis…), critical hits, and
+  balls to catch wild Pokémon. Wild Pokémon pick randomly among their moves.
+- **Learning moves:** on level-up a new move is offered; with four moves already
+  known you choose which one to forget, or skip. TMs/HMs teach moves too.
+- **Gyms:** 8 per region. Kanto gyms give a TM, the 8th gym of each region gives
+  a Master Ball. Beating **all 8 Kanto gyms unlocks Johto** (up to #251), and all
+  8 Johto gyms **unlock Hoenn** (up to #386).
+- **Poké Center** (mini games menu) heals HP, PP and status for the whole party.
+  A Pokémon at 0 HP can't battle until healed or fed.
+- **PvP and trading** run between two TamaPoke watches over radio (ESP-NOW). Both
+  watches need the same firmware version.
+- Stats: ATK / DEF / SPD = real **base stats** × genes + level + training
+  (STRENGTH ← bag, SPEED ← minigame, DEFENSE ← 12 h of unbroken good care).
+  Current HP grows with max HP on level-up and evolution.
 
 ## Hardware
 
@@ -284,18 +308,24 @@ If one bottoms out it counts as a *slip-up*.
 **Buttons (bottom arc, icons):**
 - 🍎 **Feed** → food menu: 3 berries (each species has a hidden favourite that
   gives a bonus) and a candy (+happiness but it fattens; weight makes it sluggish).
-- ⚽ **Play** → the pokeball minigame (trains SPEED).
+- ⚽ **Play** → the mini games menu: **Travel**, **Balance** (tilt the watch),
+  **Craft** (the pokeball workshop), **Forage** (ingredients), **Item Hunt** (one
+  item a day) and the **Poké Center**. Balance and Forage allow 10 rounds a day.
 - 🌙 **Light** → sleep/wake (recovers energy, dims the screen). While asleep,
   needs decay much slower (rest).
 - 🫧 **Bath** → a foam scene that cleans up the poops.
+- ⚔ **Battle** → wild, gyms, PvP and trade (see **Battles**).
 
 **Touch gestures:**
 - Tap the creature = pet it (+happiness, bond).
 - Horizontal swipe = open the **Pokédex / gallery**.
 - Vertical swipe up = open the **stat card** (4 pages: Profile / Battle / Medals /
   Progress; swipe between them; tap the name on Profile to rename; on Battle the
-  "Train strength" button opens the bag).
-- Swipe down = **set the clock** and pick the **language** + sound on/off.
+  button opens the **item bag**).
+- Swipe down (or right) = **settings**: **Party** (six slots + PC box; pick the
+  active Pokémon), **Item Bag** (Items / Balls / Ingredients), **Power**, **GB
+  Play** (runs a Game Boy ROM you put on the SD card yourself; none is included),
+  clock, language and sound.
 - Long press (3 s) on the creature = **release** dialog.
 
 **Physical PWR button:** short = screen on/off · long (4 s) = full power-off
@@ -479,9 +509,6 @@ Yellow battle rules.
 
 ## Roadmap
 
-- **Wild encounters / battle** — designed (see project memory): resolution by
-  ATK/DEF/SPD with PMD Attack/Hurt animations, trainer rank as endgame. Style
-  still to pick (auto / timing / turn-based).
 - **Soak test** 24–48 h (instrumentation ready: `HEALTH` command/heartbeat).
 
 *(Done: 3D-printed case [published on MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi); repo public with the browser installer + one-click sprite bundle.)*
